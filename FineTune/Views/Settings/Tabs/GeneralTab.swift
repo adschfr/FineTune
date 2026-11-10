@@ -77,6 +77,21 @@ struct GeneralTab: View {
             }
             SettingsRowDivider()
             SettingsRow(
+                "Level Shown",
+                description: "With the speaker icon style: the output volume, the microphone level, or both"
+            ) {
+                Picker("", selection: $settings.appSettings.menuBarLevelSource) {
+                    ForEach(MenuBarLevelSource.allCases) { source in
+                        Text(source.description).tag(source)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .disabled(settings.appSettings.menuBarIconStyle != .speaker)
+            }
+            SettingsRowDivider()
+            SettingsRow(
                 "Scroll to Change Volume",
                 description: "Scroll over the menu bar icon to change the volume of the current output"
             ) {

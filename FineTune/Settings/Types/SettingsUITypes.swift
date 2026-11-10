@@ -30,6 +30,25 @@ enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Menu Bar Level Source
+
+/// What the Speaker icon style shows in the menu bar.
+nonisolated enum MenuBarLevelSource: String, Codable, CaseIterable, Identifiable, CustomStringConvertible {
+    case output
+    case outputAndInput
+    case input
+
+    var id: String { rawValue }
+
+    var description: String {
+        switch self {
+        case .output:         return "Output"
+        case .outputAndInput: return "Output and Input"
+        case .input:          return "Input"
+        }
+    }
+}
+
 // MARK: - HUD Style
 
 /// Style of the on-screen HUD shown when media keys drive FineTune's volume.

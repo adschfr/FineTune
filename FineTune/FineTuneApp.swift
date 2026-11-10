@@ -213,7 +213,9 @@ struct FineTuneApp: App {
                 outputDevices: engine.deviceMonitor.outputDevices,
                 defaultDeviceID: launchID,
                 overrideForUID: { settings.getDeviceIconOverride(for: $0) }
-            )
+            ),
+            levelSource: settings.appSettings.menuBarLevelSource,
+            input: MenuBarIconCoordinator.inputLevel(from: engine.deviceVolumeMonitor as! DeviceVolumeMonitor)
         )
         // The fallback must go through the shared canvas too, or the status
         // item launches at natural symbol width and jumps on the first apply().

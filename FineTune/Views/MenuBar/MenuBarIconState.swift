@@ -1,6 +1,7 @@
 // FineTune/Views/MenuBar/MenuBarIconState.swift
-// Value types for the menu bar icon. Bucket thresholds mirror
-// TahoeStyleHUD.waveIconName / ClassicStyleHUD.waveIconName.
+// Value types for the menu bar icon. VolumeBucket thresholds mirror
+// TahoeStyleHUD.waveIconName / ClassicStyleHUD.waveIconName; the menu bar
+// itself shows levels without steps (MenuBarLevel).
 // The AppKit NSImage bridge lives in MenuBarIconImage+NSImage.swift.
 
 import Foundation
@@ -8,6 +9,25 @@ import Foundation
 nonisolated enum MenuBarIconImage: Equatable {
     case systemSymbol(String)
     case asset(String)
+    /// Speaker and microphone glyphs with their levels, side by side when both are set.
+    case levels(output: MenuBarLevel?, input: MenuBarLevel?)
+}
+
+/// The level one glyph of the Speaker style shows.
+nonisolated enum MenuBarLevel: Equatable {
+    case muted
+    /// 0...1 in slider terms. Quantized so that changes too small to see produce no new image.
+    case level(Double)
+
+    static let quantizationSteps: Double = 48
+
+    static func reading(volume: Float, muted: Bool) -> MenuBarLevel {
+        if muted { return .muted }
+        // A corrupted HAL read must not light up the glyph.
+        guard volume.isFinite else { return .level(0) }
+        let clamped = Double(min(1, max(0, volume)))
+        return .level((clamped * quantizationSteps).rounded() / quantizationSteps)
+    }
 }
 
 nonisolated enum VolumeBucket: Equatable {
@@ -39,16 +59,20 @@ nonisolated enum VolumeBucket: Equatable {
 }
 
 nonisolated enum MenuBarIconState: Equatable {
-    case speakerVolume(VolumeBucket)
-    case speakerMuted
+    case levels(output: MenuBarLevel?, input: MenuBarLevel?)
     case device(symbol: String)
     case staticBaseline(MenuBarIconImage)
     case deviceFlash(symbol: String)
 
+    /// True for the Speaker style, whose image changes with every level change.
+    var showsLevels: Bool {
+        if case .levels = self { return true }
+        return false
+    }
+
     var image: MenuBarIconImage {
         switch self {
-        case .speakerVolume(let bucket): return .systemSymbol(bucket.symbolName)
-        case .speakerMuted:              return .systemSymbol("speaker.slash.fill")
+        case .levels(let output, let input): return .levels(output: output, input: input)
         case .device(let symbol):        return .systemSymbol(symbol)
         case .staticBaseline(let image): return image
         case .deviceFlash(let symbol):   return .systemSymbol(symbol)
@@ -63,12 +87,18 @@ extension MenuBarIconState {
         style: MenuBarIconStyle,
         volume: Float,
         muted: Bool,
-        deviceSymbol: String = MenuBarIconStyle.device.iconName
+        deviceSymbol: String = MenuBarIconStyle.device.iconName,
+        levelSource: MenuBarLevelSource = .output,
+        input: MenuBarLevel = .muted
     ) -> MenuBarIconState {
         switch style {
         case .speaker:
-            if muted { return .speakerMuted }
-            return .speakerVolume(.bucket(for: volume))
+            let output = MenuBarLevel.reading(volume: volume, muted: muted)
+            switch levelSource {
+            case .output:         return .levels(output: output, input: nil)
+            case .outputAndInput: return .levels(output: output, input: input)
+            case .input:          return .levels(output: nil, input: input)
+            }
         case .device:
             return .device(symbol: deviceSymbol)
         case .default:

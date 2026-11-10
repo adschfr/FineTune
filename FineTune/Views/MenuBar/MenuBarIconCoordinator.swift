@@ -20,6 +20,7 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
     private var flashWorkItem: DispatchWorkItem?
     private var flashActiveSymbol: String?
     private var lastObservedDeviceID: AudioDeviceID?
+    private var appliedState: MenuBarIconState?
     private var started = false
 
     init(
@@ -48,12 +49,20 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
         flashWorkItem?.cancel()
         flashWorkItem = nil
         cachedButton = nil
+        appliedState = nil
     }
 
-    /// Transient device-icon flash. Applies to every style; fires on media keys and device changes.
+    /// Media keys flash the device icon, except in the Speaker style: there the icon itself
+    /// shows the level that the key just changed.
+    func flashDevice() {
+        guard settings.appSettings.menuBarIconStyle != .speaker else { return }
+        flash()
+    }
+
+    /// Transient device-icon flash; fires on media keys and, in every style, on device changes.
     /// If the same symbol is already flashing, extends the timer rather than restarting the fade —
     /// prevents mid-fade pops when device-change and media-key triggers coincide.
-    func flashDevice() {
+    private func flash() {
         let symbol = currentDeviceSymbol()
         let alreadyShowingSame = (flashActiveSymbol == symbol)
         flashActiveSymbol = symbol
@@ -85,7 +94,19 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
             style: settings.appSettings.menuBarIconStyle,
             volume: volume,
             muted: muted,
-            deviceSymbol: currentDeviceSymbol()
+            deviceSymbol: currentDeviceSymbol(),
+            levelSource: settings.appSettings.menuBarLevelSource,
+            input: Self.inputLevel(from: deviceVolumeMonitor)
+        )
+    }
+
+    /// Level of the default input. Without an input device the microphone shows as muted.
+    static func inputLevel(from monitor: DeviceVolumeMonitor) -> MenuBarLevel {
+        let id = monitor.defaultInputDeviceID
+        guard id.isValid else { return .muted }
+        return .reading(
+            volume: monitor.inputVolumes[id] ?? 1,
+            muted: monitor.inputMuteStates[id] ?? false
         )
     }
 
@@ -108,9 +129,14 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
     private func apply() {
         guard let button = resolveButton() else { return }
         let state = computeState()
+        guard state != appliedState else { return }
         guard let image = state.image.nsImage() else { return }
-        addFadeTransition(to: button)
+        // A level that moves is redrawn at once, like a slider; a fade would lag behind it.
+        if !(state.showsLevels && appliedState?.showsLevels == true) {
+            addFadeTransition(to: button)
+        }
         button.image = image
+        appliedState = state
     }
 
     private func attemptInitialApply(retriesLeft: Int) {
@@ -132,7 +158,11 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
             let id = deviceVolumeMonitor.defaultDeviceID
             _ = deviceVolumeMonitor.volumes[id]
             _ = deviceVolumeMonitor.muteStates[id]
+            let inputID = deviceVolumeMonitor.defaultInputDeviceID
+            _ = deviceVolumeMonitor.inputVolumes[inputID]
+            _ = deviceVolumeMonitor.inputMuteStates[inputID]
             _ = settings.appSettings.menuBarIconStyle
+            _ = settings.appSettings.menuBarLevelSource
             _ = settings.appSettings.hudStyle
             _ = settings.devicePriorityOrder
             // Deliberate dependency so the device-style icon refreshes when the user picks a new symbol; explicit because observation granularity is per stored property.
@@ -166,7 +196,7 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
                 guard let self else { return }
                 let newID = self.deviceVolumeMonitor.defaultDeviceID
                 if let prev = self.lastObservedDeviceID, prev != newID, newID.isValid {
-                    self.flashDevice()
+                    self.flash()
                 }
                 self.lastObservedDeviceID = newID
             }
@@ -182,6 +212,7 @@ final class MenuBarIconCoordinator: MediaKeyIconFlashing {
             if let button = findStatusBarButton(in: contentView, matching: "FineTune") {
                 button.wantsLayer = true
                 cachedButton = button
+                appliedState = nil
                 return button
             }
         }

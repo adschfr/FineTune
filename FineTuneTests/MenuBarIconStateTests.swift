@@ -100,15 +100,17 @@ struct VolumeBucketSymbolNameTests {
 @Suite("MenuBarIconState — image derivation")
 struct MenuBarIconStateImageTests {
 
-    @Test("speakerVolume uses the bucket's symbol")
-    func speakerVolumeImage() {
-        #expect(MenuBarIconState.speakerVolume(.mid).image == .systemSymbol("speaker.wave.2.fill"))
-        #expect(MenuBarIconState.speakerVolume(.zero).image == .systemSymbol("speaker.fill"))
+    @Test("levels pass through to the image")
+    func levelsImage() {
+        #expect(MenuBarIconState.levels(output: .level(0.5), input: nil).image == .levels(output: .level(0.5), input: nil))
+        #expect(MenuBarIconState.levels(output: .muted, input: .level(1)).image == .levels(output: .muted, input: .level(1)))
     }
 
-    @Test("speakerMuted uses speaker.slash.fill")
-    func speakerMutedImage() {
-        #expect(MenuBarIconState.speakerMuted.image == .systemSymbol("speaker.slash.fill"))
+    @Test("only the Speaker style shows levels")
+    func showsLevels() {
+        #expect(MenuBarIconState.levels(output: .level(0.5), input: nil).showsLevels)
+        #expect(!MenuBarIconState.device(symbol: "airpodspro").showsLevels)
+        #expect(!MenuBarIconState.deviceFlash(symbol: "airpodspro").showsLevels)
     }
 
     @Test("staticBaseline passes through")
@@ -133,30 +135,36 @@ struct MenuBarIconStateImageTests {
 @Suite("MenuBarIconState.baseline — Speaker style (dynamic)")
 struct SpeakerBaselineTests {
 
-    @Test("Unmuted mid volume → speakerVolume(.mid)")
-    func speakerUnmutedMid() {
-        let state = MenuBarIconState.baseline(style: .speaker, volume: 0.5, muted: false)
-        #expect(state == .speakerVolume(.mid))
+    @Test("Unmuted volume becomes the output level, without buckets")
+    func speakerUnmuted() {
+        #expect(MenuBarIconState.baseline(style: .speaker, volume: 0.5, muted: false) == .levels(output: .level(0.5), input: nil))
+        #expect(MenuBarIconState.baseline(style: .speaker, volume: 1.0, muted: false) == .levels(output: .level(1), input: nil))
+        #expect(MenuBarIconState.baseline(style: .speaker, volume: 0.0, muted: false) == .levels(output: .level(0), input: nil))
+        #expect(MenuBarIconState.baseline(style: .speaker, volume: 0.25, muted: false) != MenuBarIconState.baseline(style: .speaker, volume: 0.3, muted: false))
     }
 
-    @Test("Unmuted full volume → speakerVolume(.high)")
-    func speakerUnmutedFull() {
-        let state = MenuBarIconState.baseline(style: .speaker, volume: 1.0, muted: false)
-        #expect(state == .speakerVolume(.high))
-    }
-
-    @Test("Unmuted zero volume → speakerVolume(.zero)")
-    func speakerUnmutedZero() {
-        let state = MenuBarIconState.baseline(style: .speaker, volume: 0.0, muted: false)
-        #expect(state == .speakerVolume(.zero))
-    }
-
-    @Test("Muted at any volume → speakerMuted")
+    @Test("Muted at any volume shows the output as muted")
     func speakerMutedOverridesVolume() {
         for v in [Float(0.0), 0.2, 0.5, 0.8, 1.0] {
             let state = MenuBarIconState.baseline(style: .speaker, volume: v, muted: true)
-            #expect(state == .speakerMuted, "volume=\(v)")
+            #expect(state == .levels(output: .muted, input: nil), "volume=\(v)")
         }
+    }
+
+    @Test("The level source picks output, input or both")
+    func levelSource() {
+        func state(_ source: MenuBarLevelSource) -> MenuBarIconState {
+            .baseline(style: .speaker, volume: 0.5, muted: false, levelSource: source, input: .level(0.75))
+        }
+        #expect(state(.output) == .levels(output: .level(0.5), input: nil))
+        #expect(state(.outputAndInput) == .levels(output: .level(0.5), input: .level(0.75)))
+        #expect(state(.input) == .levels(output: nil, input: .level(0.75)))
+    }
+
+    @Test("Other styles ignore the level source")
+    func levelSourceOnlyForSpeaker() {
+        let state = MenuBarIconState.baseline(style: .waveform, volume: 0.5, muted: false, levelSource: .input, input: .level(0.75))
+        #expect(state == .staticBaseline(.systemSymbol("waveform")))
     }
 }
 
@@ -250,5 +258,33 @@ struct StyleIconNameConsistencyTests {
     func deviceMatchesDefaultIconName() {
         let baseline = MenuBarIconState.baseline(style: .device, volume: 0.5, muted: false)
         #expect(baseline.image == .systemSymbol(MenuBarIconStyle.device.iconName))
+    }
+}
+
+// MARK: - MenuBarLevel
+
+@Suite("MenuBarLevel — reading")
+struct MenuBarLevelTests {
+    @Test("Mute wins over the volume")
+    func muted() {
+        #expect(MenuBarLevel.reading(volume: 0.8, muted: true) == .muted)
+    }
+
+    @Test("Volumes are clamped to 0...1")
+    func clamped() {
+        #expect(MenuBarLevel.reading(volume: 1.7, muted: false) == .level(1))
+        #expect(MenuBarLevel.reading(volume: -0.2, muted: false) == .level(0))
+    }
+
+    @Test("NaN and infinity read as zero, so a corrupted HAL read lights nothing")
+    func nonFinite() {
+        #expect(MenuBarLevel.reading(volume: .nan, muted: false) == .level(0))
+        #expect(MenuBarLevel.reading(volume: .infinity, muted: false) == .level(0))
+    }
+
+    @Test("Changes too small to see map to the same level")
+    func quantized() {
+        #expect(MenuBarLevel.reading(volume: 0.500, muted: false) == MenuBarLevel.reading(volume: 0.504, muted: false))
+        #expect(MenuBarLevel.reading(volume: 0.50, muted: false) != MenuBarLevel.reading(volume: 0.53, muted: false))
     }
 }
