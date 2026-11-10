@@ -26,6 +26,7 @@ nonisolated struct AppSettings: Codable, Equatable {
     // General
     var launchAtLogin: Bool = false
     var menuBarIconStyle: MenuBarIconStyle = .default
+    var scrollOnMenuBarIconEnabled: Bool = true  // Scrolling over the menu bar icon changes the default output's volume
 
     // Audio
     var defaultNewAppVolume: Float = 1.0      // 100% (unity gain)
@@ -88,6 +89,7 @@ nonisolated struct AppSettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         menuBarIconStyle = try c.decodeIfPresent(MenuBarIconStyle.self, forKey: .menuBarIconStyle) ?? .default
+        scrollOnMenuBarIconEnabled = try c.decodeIfPresent(Bool.self, forKey: .scrollOnMenuBarIconEnabled) ?? true
         defaultNewAppVolume = try c.decodeIfPresent(Float.self, forKey: .defaultNewAppVolume) ?? 1.0
         bluetoothInputProtection = try c.decodeIfPresent(Bool.self, forKey: .bluetoothInputProtection) ?? false
         lockInputDevice = try c.decodeIfPresent(Bool.self, forKey: .lockInputDevice) ?? true

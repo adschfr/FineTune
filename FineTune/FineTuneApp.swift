@@ -47,6 +47,7 @@ struct FineTuneApp: App {
     @State private var mediaKeyMonitor: MediaKeyMonitor
     @State private var feedbackPlayer: VolumeFeedbackPlayer
     @State private var iconCoordinator: MenuBarIconCoordinator
+    @State private var scrollVolume: MenuBarScrollVolumeController
     @State private var menuBarPopupController: MenuBarPopupController
     @State private var shortcutsRegistry: ShortcutsRegistry
     @State private var resolver: TargetAppResolver
@@ -124,7 +125,7 @@ struct FineTuneApp: App {
         // Mirrors the mute semantics applied for media-key drags (auto-unmute
         // when ramping above 0 from muted; auto-mute when dragging down to 0)
         // so the HUD slider and F11/F12 behave identically.
-        hud.volumeWriter = { [weak engine] sliderFraction in
+        let writeSliderFraction: (Double) -> Void = { [weak engine] sliderFraction in
             guard let engine else { return }
             let volumeMonitor = engine.deviceVolumeMonitor
             let deviceID = volumeMonitor.defaultDeviceID
@@ -143,6 +144,7 @@ struct FineTuneApp: App {
                 gain: VolumeFeedback.gain(tier: tier, sliderFraction: sliderFraction)
             )
         }
+        hud.volumeWriter = writeSliderFraction
 
         let monitor = MediaKeyMonitor(
             decoder: IOKitMediaKeyDecoder(),
@@ -170,6 +172,29 @@ struct FineTuneApp: App {
         // Defer start() so NSApplication.shared is fully bootstrapped before we walk NSApp.windows.
         DispatchQueue.main.async { [coordinator] in coordinator.start() }
         _iconCoordinator = State(initialValue: coordinator)
+
+        // Scrolling over the menu bar icon drives the same writer as the HUD slider.
+        let scrollVolume = MenuBarScrollVolumeController(
+            settings: settings,
+            popupVisibility: popupService,
+            hud: hud,
+            read: { [weak engine] in
+                guard let engine else { return nil }
+                let volumeMonitor = engine.deviceVolumeMonitor
+                let deviceID = volumeMonitor.defaultDeviceID
+                guard deviceID.isValid else { return nil }
+                return .init(
+                    sliderFraction: VolumeMapping.sliderFraction(
+                        forSystemGain: volumeMonitor.volumes[deviceID] ?? 0,
+                        tier: volumeMonitor.outputVolumeBackend(for: deviceID)
+                    ),
+                    deviceName: engine.deviceMonitor.outputDevices.first { $0.id == deviceID }?.name ?? ""
+                )
+            },
+            write: writeSliderFraction
+        )
+        scrollVolume.start()
+        _scrollVolume = State(initialValue: scrollVolume)
 
         // Correct a FluidMenuBarExtra cold-launch mispositioning race on some
         // multi-monitor setups (see MenuBarPanelPositionFixup doc comment / GH #387).
@@ -252,9 +277,10 @@ struct FineTuneApp: App {
             forName: NSApplication.willTerminateNotification,
             object: nil,
             queue: .main
-        ) { [settings, monitor, accessibilityService, hud, coordinator, engine] _ in
+        ) { [settings, monitor, accessibilityService, hud, coordinator, scrollVolume, engine] _ in
             MainActor.assumeIsolated {
                 coordinator.stop()
+                scrollVolume.stop()
                 monitor.stop()
                 accessibilityService.stop()
                 hud.shutdown()

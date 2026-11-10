@@ -77,6 +77,16 @@ struct GeneralTab: View {
             }
             SettingsRowDivider()
             SettingsRow(
+                "Scroll to Change Volume",
+                description: "Scroll over the menu bar icon to change the volume of the current output"
+            ) {
+                Toggle("", isOn: $settings.appSettings.scrollOnMenuBarIconEnabled)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+            }
+            SettingsRowDivider()
+            SettingsRow(
                 "Popup Size",
                 description: "Smaller fits more on screen; larger leaves more breathing room."
             ) {

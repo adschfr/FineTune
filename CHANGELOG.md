@@ -6,6 +6,7 @@ FineTune Fork versions follow YEAR.MONTH.N: the year and month of the release, t
 
 ### Added
 
+- **Scroll over the menu bar icon to change the volume.** It changes the current output without opening FineTune, with the same steps as the volume keys on a mouse wheel and smoothly on a trackpad. Turn it off under Settings → General → **Scroll to Change Volume**. Suggested in [ronitsingh10/FineTune#492](https://github.com/ronitsingh10/FineTune/issues/492).
 - `scripts/save-audio-logs.sh` saves the recent log entries of FineTune, coreaudiod and Bluetooth audio to `~/Library/Logs/FineTune Fork/`. Run it right after a dropout, so the cause can still be traced when macOS has dropped the entries.
 
 ## 2026.11.1 (2026-11-11)
