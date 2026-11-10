@@ -25,6 +25,14 @@ Runs the unit tests with their own DerivedData in `build/test`. Debug builds use
 `com.adschfr.FineTuneFork.dev`, and the test host starts a minimal app (`AppEntry.swift`) instead of
 FineTune, so a test run does not create taps, request permissions or touch the installed fork.
 
+```bash
+./scripts/save-audio-logs.sh
+```
+
+Saves the log entries of the fork, coreaudiod and Bluetooth audio from the last 60 minutes to
+`~/Library/Logs/FineTune Fork/`. Run it right after a dropout, because macOS keeps these entries for
+about half a day. The files hold app and device names, so remove those before sharing one.
+
 ## Fixes in this fork
 
 - **No full-volume blast when playback starts** (#170, #268, #273, #455). Taps use `CATapMuted`, so

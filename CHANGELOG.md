@@ -2,6 +2,12 @@
 
 FineTune Fork versions follow YEAR.MONTH.N: the year and month of the release, then a running number within that month starting at 0. The current version is in [VERSION](VERSION). The first fork release was 1.9.0-fork.1, based on FineTune 1.9.0 by Ronit Singh.
 
+## 2026.11.2 (unreleased)
+
+### Added
+
+- `scripts/save-audio-logs.sh` saves the recent log entries of FineTune, coreaudiod and Bluetooth audio to `~/Library/Logs/FineTune Fork/`. Run it right after a dropout, so the cause can still be traced when macOS has dropped the entries.
+
 ## 2026.11.1 (2026-11-11)
 
 ### Added
