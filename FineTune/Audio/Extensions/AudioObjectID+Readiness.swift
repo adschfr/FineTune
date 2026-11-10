@@ -1,6 +1,13 @@
 // FineTune/Audio/Extensions/AudioObjectID+Readiness.swift
 import AudioToolbox
 import CoreFoundation
+import Foundation
+import os
+
+private let readinessLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "com.finetuneapp.FineTune",
+    category: "DeviceReadiness"
+)
 
 // MARK: - Device Readiness
 
@@ -20,6 +27,9 @@ extension AudioObjectID {
         return status == noErr && isAlive != 0
     }
 
+    /// Waits from this length on are written to the log.
+    static var slowReadinessMs: Double { 50 }
+
     /// Wait for an audio device to become ready, processing HAL events via CFRunLoop.
     /// - Parameters:
     ///   - timeout: Maximum time to wait in seconds (default: 1.0)
@@ -29,16 +39,24 @@ extension AudioObjectID {
     /// - Note: Uses CFRunLoopRunInMode to allow Core Audio HAL events to be processed
     ///         during the wait. This is critical for aggregate device initialization.
     func waitUntilReady(timeout: TimeInterval = 1.0, pollInterval: TimeInterval = 0.01) -> Bool {
-        let deadline = CFAbsoluteTimeGetCurrent() + timeout
+        let start = CFAbsoluteTimeGetCurrent()
+        let deadline = start + timeout
 
         while CFAbsoluteTimeGetCurrent() < deadline {
             if isDeviceAlive() {
+                // The callers wait on the main thread. Kept in the log from 50 ms on, to see
+                // whether these waits are long enough in daily use to be felt.
+                let waitedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+                if waitedMs >= Self.slowReadinessMs {
+                    readinessLogger.notice("Device #\(self) ready after \(waitedMs, format: .fixed(precision: 0)) ms")
+                }
                 return true
             }
             // Process HAL events while waiting - critical for aggregate device stabilization
             CFRunLoopRunInMode(.defaultMode, pollInterval, false)
         }
 
+        readinessLogger.warning("Device #\(self) not ready after \(timeout * 1000, format: .fixed(precision: 0)) ms")
         return false
     }
 }
