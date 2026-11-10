@@ -44,3 +44,20 @@ enum CrossfadeConfig {
         max(1, Int64(sampleRate * duration))
     }
 }
+
+/// How a tap moves to another output device.
+nonisolated enum DeviceSwitchMode: Equatable {
+    /// The old device is gone: tear down and rebuild.
+    case destructive
+    /// The app is silent: build the new tap and promote it without waiting for a fade.
+    case direct
+    /// The app may be playing: blend from the old device to the new one.
+    case crossfade
+
+    /// - Parameter wasSuspended: the tap's IO proc was stopped when the switch began, which
+    ///   the engine does after the app has been silent for 10 s.
+    static func mode(sourceDeviceDead: Bool, wasSuspended: Bool) -> DeviceSwitchMode {
+        if sourceDeviceDead { return .destructive }
+        return wasSuspended ? .direct : .crossfade
+    }
+}

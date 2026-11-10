@@ -779,6 +779,7 @@ final class ProcessTapController: ProcessTapControlling {
         self.preferredTapSourceDeviceUID = preferredTapSourceDeviceUID
 
         // Crossfade and destructive switch both expect a running primary IO proc.
+        let wasSuspended = isSuspended
         if newDeviceUIDs != currentDeviceUIDs { try resume() }
 
         guard activated else {
@@ -795,7 +796,8 @@ final class ProcessTapController: ProcessTapControlling {
         // All devices in the aggregate will be included
         let primaryDeviceUID = newDeviceUIDs[0]
 
-        if sourceDeviceDead {
+        let mode = DeviceSwitchMode.mode(sourceDeviceDead: sourceDeviceDead, wasSuspended: wasSuspended)
+        if mode == .destructive {
             // Source device is disconnected — no audio to crossfade from.
             // Go straight to destructive switch with shortened settle time.
             guard primaryResources.tapDescription != nil else {
@@ -805,7 +807,7 @@ final class ProcessTapController: ProcessTapControlling {
         } else {
             crossfadeTask?.cancel()
             crossfadeTask = Task {
-                try await performCrossfadeSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, autoEQProfile: autoEQProfile)
+                try await performCrossfadeSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, autoEQProfile: autoEQProfile, sourceSilent: mode == .direct)
             }
             do {
                 try await crossfadeTask!.value
@@ -837,6 +839,7 @@ final class ProcessTapController: ProcessTapControlling {
         self.preferredTapSourceDeviceUID = preferredDeviceUID
         guard activated, let primaryUID = currentDeviceUIDs.first else { return }
         guard oldPreferred != preferredDeviceUID else { return }
+        let wasSuspended = isSuspended
         try resume()
 
         let allUIDs = currentDeviceUIDs
@@ -844,7 +847,7 @@ final class ProcessTapController: ProcessTapControlling {
 
         crossfadeTask?.cancel()
         crossfadeTask = Task {
-            try await performCrossfadeSwitch(to: primaryUID, allDeviceUIDs: allUIDs)
+            try await performCrossfadeSwitch(to: primaryUID, allDeviceUIDs: allUIDs, sourceSilent: wasSuspended)
         }
         do {
             try await crossfadeTask!.value
@@ -1025,7 +1028,11 @@ final class ProcessTapController: ProcessTapControlling {
 
     // MARK: - Crossfade Operations
 
-    private func performCrossfadeSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, autoEQProfile: AutoEQProfile? = nil) async throws {
+    /// - Parameter sourceSilent: The tap was suspended when the switch began, so the app has
+    ///   been silent for a while. Nothing plays that could be blended, and the new tap gets no
+    ///   callbacks until the app plays again, so waiting for the fade would only run into its
+    ///   timeout. The new tap is promoted at once instead.
+    private func performCrossfadeSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, autoEQProfile: AutoEQProfile? = nil, sourceSilent: Bool = false) async throws {
         let deviceUIDs = allDeviceUIDs ?? [primaryDeviceUID]
         // Re-entrant guard (ORCH-001): if already switching, tear down in-progress secondary
         if isSwitching {
@@ -1064,32 +1071,39 @@ final class ProcessTapController: ProcessTapControlling {
             }
         }
 
-        if isBluetoothDestination {
-            logger.info("[CROSSFADE] Destination is Bluetooth - using extended warmup")
-        }
-
-        let warmupMs = isBluetoothDestination ? 300 : 50
-        logger.info("[CROSSFADE] Step 4: Waiting for secondary tap warmup (\(warmupMs)ms)...")
-        try await Task.sleep(for: .milliseconds(UInt64(warmupMs)))
-
-        // Transition to crossfading phase now that warmup sleep has elapsed
-        crossfadeState.beginCrossfading()
-        logger.info("[CROSSFADE] Step 5: Crossfade in progress (\(CrossfadeConfig.duration * 1000)ms)")
-
-        let timeoutMs = Int(CrossfadeConfig.duration * 1000) + (isBluetoothDestination ? 400 : 100)
-        let pollIntervalMs: UInt64 = 5
-        var elapsedMs: Int = 0
-
-        while (!crossfadeState.isCrossfadeComplete || !crossfadeState.isWarmupComplete) && elapsedMs < timeoutMs {
-            try await Task.sleep(for: .milliseconds(pollIntervalMs))
-            elapsedMs += Int(pollIntervalMs)
-        }
-
-        // Handle timeout - force completion if progress incomplete
-        let progressAtTimeout = crossfadeState.progress
-        if progressAtTimeout < 1.0 {
-            logger.warning("[CROSSFADE] Timeout at \(progressAtTimeout * 100)% - forcing completion")
+        if sourceSilent {
+            // Same end state as a fade that ran to completion: old tap silenced, new tap at full level.
+            logger.notice("[CROSSFADE] Source silent, promoting the new tap without a fade")
+            crossfadeState.beginCrossfading()
             crossfadeState.progress = 1.0
+        } else {
+            if isBluetoothDestination {
+                logger.info("[CROSSFADE] Destination is Bluetooth - using extended warmup")
+            }
+
+            let warmupMs = isBluetoothDestination ? 300 : 50
+            logger.info("[CROSSFADE] Step 4: Waiting for secondary tap warmup (\(warmupMs)ms)...")
+            try await Task.sleep(for: .milliseconds(UInt64(warmupMs)))
+
+            // Transition to crossfading phase now that warmup sleep has elapsed
+            crossfadeState.beginCrossfading()
+            logger.info("[CROSSFADE] Step 5: Crossfade in progress (\(CrossfadeConfig.duration * 1000)ms)")
+
+            let timeoutMs = Int(CrossfadeConfig.duration * 1000) + (isBluetoothDestination ? 400 : 100)
+            let pollIntervalMs: UInt64 = 5
+            var elapsedMs: Int = 0
+
+            while (!crossfadeState.isCrossfadeComplete || !crossfadeState.isWarmupComplete) && elapsedMs < timeoutMs {
+                try await Task.sleep(for: .milliseconds(pollIntervalMs))
+                elapsedMs += Int(pollIntervalMs)
+            }
+
+            // Handle timeout - force completion if progress incomplete
+            let progressAtTimeout = crossfadeState.progress
+            if progressAtTimeout < 1.0 {
+                logger.warning("[CROSSFADE] Timeout at \(progressAtTimeout * 100)% - forcing completion")
+                crossfadeState.progress = 1.0
+            }
         }
 
         // Verify secondary tap is valid before promotion

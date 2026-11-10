@@ -10,6 +10,10 @@ FineTune Fork versions follow YEAR.MONTH.N: the year and month of the release, t
 - **Scroll over the menu bar icon to change the volume.** It changes the current output without opening FineTune, with the same steps as the volume keys on a mouse wheel and smoothly on a trackpad. Turn it off under Settings → General → **Scroll to Change Volume**. Suggested in [ronitsingh10/FineTune#492](https://github.com/ronitsingh10/FineTune/issues/492).
 - `scripts/save-audio-logs.sh` saves the recent log entries of FineTune, coreaudiod and Bluetooth audio to `~/Library/Logs/FineTune Fork/`. Run it right after a dropout, so the cause can still be traced when macOS has dropped the entries.
 
+### Changed
+
+- **Switching outputs is quicker when apps are silent.** FineTune blends an app from the old output to the new one. For an app that has been silent for a while there is nothing to blend, and FineTune used to wait for the blend until a timeout (0.2 s per app, 0.75 s on Bluetooth). Silent apps now move at once, and apps that are playing are blended as before.
+
 ## 2026.11.1 (2026-11-11)
 
 ### Added
