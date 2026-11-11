@@ -2,6 +2,7 @@
 // Scrolling over the menu bar icon: the step mapping and the controller's decisions,
 // with the device and the HUD replaced by closures and a spy.
 
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -13,6 +14,7 @@ struct MenuBarScrollVolumeMappingTests {
         from current: Double,
         deltaY: CGFloat,
         precise: Bool = true,
+        gesture: Bool = true,
         inverted: Bool = false,
         momentum: Bool = false,
         wheelStep: Double = 1.0 / 16.0
@@ -21,6 +23,7 @@ struct MenuBarScrollVolumeMappingTests {
             current: current,
             deltaY: deltaY,
             hasPreciseDeltas: precise,
+            hasGesturePhase: gesture,
             isDirectionInverted: inverted,
             isMomentumTail: momentum,
             wheelStep: wheelStep
@@ -41,6 +44,19 @@ struct MenuBarScrollVolumeMappingTests {
         #expect(abs(up - 0.5625) < 1e-9)
         let accelerated = try #require(next(from: 0.5, deltaY: -7, precise: false, wheelStep: 1.0 / 32.0))
         #expect(abs(accelerated - 0.46875) < 1e-9)
+    }
+
+    @Test("A software-smoothed wheel detent moves by about one volume key step, not by 39 %")
+    func smoothedWheel() throws {
+        // One detent as measured: 78 points in precise events without a gesture phase.
+        var value = 0.5
+        for delta in [1, 62, 15] as [CGFloat] {
+            value = try #require(next(from: value, deltaY: delta, gesture: false))
+        }
+        #expect(abs(value - (0.5 + 78.0 / 80.0 / 16.0)) < 1e-9)
+        // The same deltas from a trackpad keep the trackpad sensitivity.
+        let trackpad = try #require(next(from: 0.5, deltaY: 62))
+        #expect(abs(trackpad - 0.81) < 1e-9)
     }
 
     @Test("An inverted device direction flips the sign")
@@ -170,6 +186,17 @@ struct MenuBarScrollVolumeControllerTests {
     @Test("Only status bar windows count as the menu bar icon")
     func windowFilter() {
         #expect(!MenuBarScrollVolumeController.isStatusBarWindow(nil))
+    }
+
+    @Test("The pointer must be inside one of the icon's frames")
+    func pointerHitTest() {
+        let frames = [NSRect(x: 1200, y: 1056, width: 30, height: 24), NSRect(x: 3100, y: 1416, width: 30, height: 24)]
+        #expect(MenuBarScrollVolumeController.contains(NSPoint(x: 1210, y: 1060), in: frames))
+        #expect(MenuBarScrollVolumeController.contains(NSPoint(x: 3110, y: 1420), in: frames))
+        #expect(!MenuBarScrollVolumeController.contains(NSPoint(x: 1250, y: 1060), in: frames))
+        #expect(!MenuBarScrollVolumeController.contains(NSPoint(x: 1210, y: 900), in: frames))
+        #expect(!MenuBarScrollVolumeController.contains(NSPoint(x: 5, y: 5), in: []))
+        #expect(!MenuBarScrollVolumeController.contains(.zero, in: [.zero]))
     }
 
     @Test("The option is on by default and survives a round trip without the key")
