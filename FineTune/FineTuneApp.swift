@@ -193,7 +193,9 @@ struct FineTuneApp: App {
             },
             write: writeSliderFraction
         )
-        scrollVolume.start()
+        // Deferred until NSApplication is set up. Installed right here in init, the event
+        // monitors left the popup without any mouse events: no clicks, no hover.
+        DispatchQueue.main.async { [scrollVolume] in scrollVolume.start() }
         _scrollVolume = State(initialValue: scrollVolume)
 
         // Correct a FluidMenuBarExtra cold-launch mispositioning race on some
