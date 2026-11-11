@@ -25,7 +25,7 @@ private struct Fixture {
 }
 
 @MainActor
-private func makeFixture(tvVolume: Float = 0.25, tvMuted: Bool = false) -> Fixture {
+private func makeFixture(tvVolume: Float = 0.25, tvMuted: Bool = false, tvTier: VolumeControlTier = .software) -> Fixture {
     let settings = SettingsManager(directory: FileManager.default.temporaryDirectory
         .appendingPathComponent("FineTuneTests-\(UUID().uuidString)"))
 
@@ -36,7 +36,7 @@ private func makeFixture(tvVolume: Float = 0.25, tvMuted: Bool = false) -> Fixtu
     deviceMonitor.addOutputDevice(speakers)
 
     let deviceVolume = MockDeviceVolumeProviding(deviceMonitor: deviceMonitor)
-    deviceVolume.autoDetectedTiersByID = [tv.id: .software, speakers.id: .hardware]
+    deviceVolume.autoDetectedTiersByID = [tv.id: tvTier, speakers.id: .hardware]
     deviceVolume.volumes = [tv.id: tvVolume, speakers.id: 0.6]
     deviceVolume.muteStates = [tv.id: tvMuted, speakers.id: false]
     deviceVolume.defaultDeviceID = tv.id
@@ -280,6 +280,71 @@ struct AudioEngineSoftwareVolumeTests {
         #expect(fix.taps.created.count == 1)
     }
 
+    @Test("Moving to the TV hands the tap the TV gain before the switch, not only after it")
+    func switchToTVPassesDestinationGain() async throws {
+        let fix = makeFixture(tvVolume: 0.25)
+        let app = makeApp()
+        fix.engine.setVolume(for: app, to: 0.8)
+        fix.engine.setDevice(for: app, deviceUID: fix.speakers.uid)
+        let tap = try #require(fix.taps.last)
+        #expect(approx(tap.volume, 0.8))
+        // A switch that takes a while, like a crossfade: the gain must be there from its start
+        tap.switchDuration = .milliseconds(50)
+
+        fix.engine.setDevice(for: app, deviceUID: fix.tv.uid)
+
+        #expect(await waitUntil { tap.switchDestinationVolumes.count == 1 })
+        #expect(approx(tap.switchDestinationVolumes.first ?? nil, 0.2))
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.tv.uid] && approx(tap.volume, 0.2) })
+    }
+
+    @Test("Moving from the TV to a hardware-volume output hands over the app gain alone")
+    func switchToSpeakersPassesAppGain() async throws {
+        let fix = makeFixture(tvVolume: 0.25)
+        let app = makeApp()
+        fix.engine.setVolume(for: app, to: 0.8)
+        fix.engine.setDevice(for: app, deviceUID: fix.tv.uid)
+        let tap = try #require(fix.taps.last)
+        #expect(approx(tap.volume, 0.2))
+
+        fix.engine.setDevice(for: app, deviceUID: fix.speakers.uid)
+
+        #expect(await waitUntil { tap.switchDestinationVolumes.count == 1 })
+        #expect(approx(tap.switchDestinationVolumes.first ?? nil, 0.8))
+    }
+
+    @Test("A muted TV is handed over as zero gain")
+    func switchToMutedTVPassesZero() async throws {
+        let fix = makeFixture(tvVolume: 0.25, tvMuted: true)
+        let app = makeApp()
+        fix.engine.setDevice(for: app, deviceUID: fix.speakers.uid)
+        let tap = try #require(fix.taps.last)
+
+        fix.engine.setDevice(for: app, deviceUID: fix.tv.uid)
+
+        #expect(await waitUntil { tap.switchDestinationVolumes.count == 1 })
+        #expect(approx(tap.switchDestinationVolumes.first ?? nil, 0))
+    }
+
+    @Test("When the default output changes to the TV, a following app is handed the TV gain")
+    func defaultChangeToTVPassesDestinationGain() async throws {
+        let fix = makeFixture(tvVolume: 0.25)
+        fix.deviceVolume.defaultDeviceID = fix.speakers.id
+        fix.deviceVolume.defaultDeviceUID = fix.speakers.uid
+        let app = makeApp()
+        fix.engine.setVolume(for: app, to: 0.8)
+        fix.engine.setDevice(for: app, deviceUID: nil)
+        let tap = try #require(fix.taps.last)
+        #expect(tap.currentDeviceUIDs == [fix.speakers.uid])
+
+        fix.deviceVolume.defaultDeviceID = fix.tv.id
+        fix.deviceVolume.defaultDeviceUID = fix.tv.uid
+        fix.deviceVolume.onDefaultDeviceChanged?(fix.tv.uid)
+
+        #expect(await waitUntil { tap.switchDestinationVolumes.count == 1 })
+        #expect(approx(tap.switchDestinationVolumes.first ?? nil, 0.2))
+    }
+
     @Test("A call app pinned to the speakers while the TV is the default output stays tapped")
     func callOnSpeakersWithTVDefaultStaysTapped() throws {
         // Without its tap the process plays to the default output, here the TV, at full scale.
@@ -301,9 +366,9 @@ struct AudioEngineSoftwareVolumeTests {
 
     // Stream tap vs. process-wide tap for apps that follow the default output
 
-    @Test("A following app that plays to the default output gets a stream tap on it")
+    @Test("With hardware-volume outputs only, a following app that plays to the default gets a stream tap on it")
     func followingAppOnDefaultGetsStreamTap() throws {
-        let fix = makeFixture()
+        let fix = makeFixture(tvTier: .hardware)
         let app = makeApp()
         fix.playback.byPID[app.id] = [fix.tv.uid]
 
@@ -311,6 +376,36 @@ struct AudioEngineSoftwareVolumeTests {
 
         let tap = try #require(fix.taps.last)
         #expect(tap.tapSourceDeviceUID == fix.tv.uid)
+    }
+
+    @Test("While a software-volume output is connected, a following app is captured process-wide")
+    func softwareVolumeOutputMeansMixdownTap() throws {
+        // A stream tap mutes the app on one device only. When the default changes, the app
+        // reaches the TV before its tap does and plays there unmuted at full scale.
+        let fix = makeFixture()
+        let app = makeApp()
+        fix.deviceVolume.defaultDeviceID = fix.speakers.id
+        fix.deviceVolume.defaultDeviceUID = fix.speakers.uid
+        fix.playback.byPID[app.id] = [fix.speakers.uid]
+
+        fix.engine.setDevice(for: app, deviceUID: nil)
+
+        let tap = try #require(fix.taps.last)
+        #expect(tap.currentDeviceUIDs == [fix.speakers.uid])
+        #expect(tap.tapSourceDeviceUID == nil)
+    }
+
+    @Test("A software-volume output known from earlier use means process-wide taps even while it is away")
+    func storedSoftwareVolumeOutputMeansMixdownTap() throws {
+        let fix = makeFixture(tvTier: .hardware)
+        fix.engine.settingsManager.setSoftwareDeviceVolume(for: "uid-some-tv", to: 0.3)
+        let app = makeApp()
+        fix.playback.byPID[app.id] = [fix.tv.uid]
+
+        fix.engine.setDevice(for: app, deviceUID: nil)
+
+        let tap = try #require(fix.taps.last)
+        #expect(tap.tapSourceDeviceUID == nil)
     }
 
     @Test("An app that stays on the TV when the default changes is captured process-wide")
@@ -332,9 +427,9 @@ struct AudioEngineSoftwareVolumeTests {
         #expect(tap.tapSourceDeviceUID == nil)
     }
 
-    @Test("An app that already plays to the new default output gets a stream tap on it")
+    @Test("With hardware-volume outputs only, an app that already plays to the new default gets a stream tap on it")
     func appFollowingDefaultGetsStreamTapOnNewDefault() async throws {
-        let fix = makeFixture()
+        let fix = makeFixture(tvTier: .hardware)
         let app = makeApp()
         fix.playback.byPID[app.id] = [fix.tv.uid]
         fix.engine.setDevice(for: app, deviceUID: nil)

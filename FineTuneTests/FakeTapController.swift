@@ -86,16 +86,20 @@ final class FakeTapController: ProcessTapControlling {
     /// How long a device switch takes; lets tests overlap switches like a real crossfade.
     var switchDuration: Duration?
     private(set) var switchTargets: [[String]] = []
+    /// The gain the engine handed over for the destination of each switch.
+    private(set) var switchDestinationVolumes: [Float?] = []
 
-    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, autoEQProfile: AutoEQProfile?) async throws {
+    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
         switchTargets.append([newDeviceUID])
+        switchDestinationVolumes.append(destinationVolume)
         if let switchDuration { try await Task.sleep(for: switchDuration) }
         currentDeviceUIDs = [newDeviceUID]
         tapSourceDeviceUID = preferredTapSourceDeviceUID
     }
 
-    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, autoEQProfile: AutoEQProfile?) async throws {
+    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
         switchTargets.append(newDeviceUIDs)
+        switchDestinationVolumes.append(destinationVolume)
         if let switchDuration { try await Task.sleep(for: switchDuration) }
         currentDeviceUIDs = newDeviceUIDs
         tapSourceDeviceUID = preferredTapSourceDeviceUID

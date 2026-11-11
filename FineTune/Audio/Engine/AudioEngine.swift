@@ -1167,7 +1167,7 @@ final class AudioEngine {
                 guard let self else { return }
                 do {
                     let profile = self.autoEQProfileForActivation(deviceUID: targetUID)
-                    try await tap.switchDevice(to: targetUID, preferredTapSourceDeviceUID: preferredTapSourceUID, autoEQProfile: profile)
+                    try await tap.switchDevice(to: targetUID, preferredTapSourceDeviceUID: preferredTapSourceUID, destinationVolume: self.effectiveVolume(for: app.id, deviceUIDs: [targetUID]), autoEQProfile: profile)
                     self.applyTapOutputState(to: tap, for: app.id, deviceUIDs: [targetUID])
                     if profile == nil { self.applyAutoEQToTap(tap) }
                     self.logger.debug("Switched \(app.name) to device: \(targetUID)")
@@ -1261,7 +1261,7 @@ final class AudioEngine {
                 do {
                     let preferredTapSourceUID = preferredTapSourceDeviceUID(for: app, outputUIDs: deviceUIDs, isFollowsDefault: followsDefault.contains(app.id))
                     let profile = autoEQProfileForActivation(deviceUID: deviceUIDs.first ?? "")
-                    try await tap.updateDevices(to: deviceUIDs, preferredTapSourceDeviceUID: preferredTapSourceUID, autoEQProfile: profile)
+                    try await tap.updateDevices(to: deviceUIDs, preferredTapSourceDeviceUID: preferredTapSourceUID, destinationVolume: self.effectiveVolume(for: app.id, deviceUIDs: deviceUIDs), autoEQProfile: profile)
                     applyTapOutputState(to: tap, for: app.id, deviceUIDs: deviceUIDs)
                     if profile == nil { applyAutoEQToTap(tap) }
                     logger.debug("Updated \(app.name) to \(deviceUIDs.count) device(s)")
@@ -1414,7 +1414,7 @@ final class AudioEngine {
                     guard let self else { return }
                     do {
                         let profile = self.autoEQProfileForActivation(deviceUID: deviceUID)
-                        try await existingTap.switchDevice(to: deviceUID, preferredTapSourceDeviceUID: preferredSource, autoEQProfile: profile)
+                        try await existingTap.switchDevice(to: deviceUID, preferredTapSourceDeviceUID: preferredSource, destinationVolume: effectiveVolume(for: app.id, deviceUIDs: [deviceUID]), autoEQProfile: profile)
                         self.applyTapOutputState(to: existingTap, for: app.id, deviceUIDs: [deviceUID])
                         if profile == nil { self.applyAutoEQToTap(existingTap) }
                     } catch {
@@ -1572,7 +1572,7 @@ final class AudioEngine {
     /// temporarily remove an app from the process list during an output change, and its
     /// tap still needs routing. Compares the actual tap destination, not the routing map.
     private func switchFollowsDefaultTapsToCurrentRoute() async {
-        for pid in Array(taps.keys) {
+        for pid in playingFirst(Array(taps.keys), tap: { self.taps[$0] }) {
             guard followsDefault.contains(pid), let tap = taps[pid],
                   let targetUID = appDeviceRouting[pid],
                   tap.currentDeviceUIDs != [targetUID] else { continue }
@@ -1580,11 +1580,11 @@ final class AudioEngine {
             do {
                 let profile = autoEQProfileForActivation(deviceUID: targetUID)
                 let preferredTapSourceUID = preferredTapSourceDeviceUID(for: app, outputUIDs: [targetUID], isFollowsDefault: true)
-                try await tap.switchDevice(to: targetUID, preferredTapSourceDeviceUID: preferredTapSourceUID, autoEQProfile: profile)
+                try await tap.switchDevice(to: targetUID, preferredTapSourceDeviceUID: preferredTapSourceUID, destinationVolume: effectiveVolume(for: app.id, deviceUIDs: [targetUID]), autoEQProfile: profile)
                 applyTapOutputState(to: tap, for: app.id, deviceUIDs: [targetUID])
                 if profile == nil { applyAutoEQToTap(tap) }
             } catch {
-                logger.error("Failed to switch \(app.name) to \(targetUID): \(error.localizedDescription)")
+                logger.error("Failed to switch \(app.name) to \(targetUID): \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -1658,7 +1658,7 @@ final class AudioEngine {
                 guard let self else { return }
                 // Handle single-mode switches — source device is dead, skip crossfade.
                 // The route is read when the pass reaches the tap: the device may be back.
-                for (tap, fallbackUID) in singleModeTapsToSwitch {
+                for (tap, fallbackUID) in self.playingFirst(singleModeTapsToSwitch, tap: { $0.tap }) {
                     guard self.taps[tap.app.id] === tap else { continue }  // Replaced meanwhile
                     let targetUID = self.appDeviceRouting[tap.app.id] ?? fallbackUID
                     if tap.currentDeviceUIDs == [targetUID] {
@@ -1684,7 +1684,7 @@ final class AudioEngine {
                         // Dead only while the tap is still on the vanished device; an earlier
                         // pass may have moved it to a live one already
                         let sourceDead = tap.currentDeviceUIDs.contains(deviceUID)
-                        try await tap.switchDevice(to: targetUID, preferredTapSourceDeviceUID: preferredTapSourceUID, sourceDeviceDead: sourceDead, autoEQProfile: profile)
+                        try await tap.switchDevice(to: targetUID, preferredTapSourceDeviceUID: preferredTapSourceUID, sourceDeviceDead: sourceDead, destinationVolume: self.effectiveVolume(for: tap.app.id, deviceUIDs: [targetUID]), autoEQProfile: profile)
                         self.applyTapOutputState(to: tap, for: tap.app.id, deviceUIDs: [targetUID])
                         if profile == nil { self.applyAutoEQToTap(tap) }
                     } catch {
@@ -1699,7 +1699,7 @@ final class AudioEngine {
                     do {
                         let preferredTapSourceUID = self.preferredTapSourceDeviceUID(for: tap.app, outputUIDs: remainingUIDs, isFollowsDefault: self.followsDefault.contains(tap.app.id))
                         let profile = self.autoEQProfileForActivation(deviceUID: remainingUIDs.first ?? "")
-                        try await tap.updateDevices(to: remainingUIDs, preferredTapSourceDeviceUID: preferredTapSourceUID, sourceDeviceDead: true, autoEQProfile: profile)
+                        try await tap.updateDevices(to: remainingUIDs, preferredTapSourceDeviceUID: preferredTapSourceUID, sourceDeviceDead: true, destinationVolume: self.effectiveVolume(for: tap.app.id, deviceUIDs: remainingUIDs), autoEQProfile: profile)
                         self.applyTapOutputState(to: tap, for: tap.app.id, deviceUIDs: remainingUIDs)
                         if profile == nil { self.applyAutoEQToTap(tap) }
                         self.logger.debug("Removed \(deviceName) from \(tap.app.name) multi-device output")
@@ -1764,13 +1764,13 @@ final class AudioEngine {
             enqueueRoutingPass { [weak self] in
                 guard let self else { return }
                 let profile = self.autoEQProfileForActivation(deviceUID: deviceUID)
-                for tap in tapsToSwitch {
+                for tap in self.playingFirst(tapsToSwitch, tap: { $0 }) {
                     // A newer routing decision or an earlier pass may have settled this tap
                     guard self.taps[tap.app.id] === tap, self.appDeviceRouting[tap.app.id] == deviceUID,
                           tap.currentDeviceUIDs != [deviceUID] else { continue }
                     do {
                         let preferredTapSourceUID = self.preferredTapSourceDeviceUID(for: tap.app, outputUIDs: [deviceUID], isFollowsDefault: false)
-                        try await tap.switchDevice(to: deviceUID, preferredTapSourceDeviceUID: preferredTapSourceUID, autoEQProfile: profile)
+                        try await tap.switchDevice(to: deviceUID, preferredTapSourceDeviceUID: preferredTapSourceUID, destinationVolume: self.effectiveVolume(for: tap.app.id, deviceUIDs: [deviceUID]), autoEQProfile: profile)
                         self.applyTapOutputState(to: tap, for: tap.app.id, deviceUIDs: [deviceUID])
                         if profile == nil { self.applyAutoEQToTap(tap) }
                     } catch {
@@ -2140,10 +2140,36 @@ final class AudioEngine {
     /// software-volume output such as a TV. So the stream tap is used only when the app
     /// already plays to the default device; otherwise the mixdown tap catches its audio on
     /// any device and FineTune plays it to the chosen output.
+    ///
+    /// A stream tap also mutes the app only on that one device. When the default output
+    /// changes, the app moves there by itself, ahead of its tap, and plays unmuted until the
+    /// tap follows (measured: 302 ms at full scale on a TV). On outputs with their own volume
+    /// control that is a short moment at the hardware level. On one without, it is a burst at
+    /// full scale. So while such an output is connected or known from earlier use, every app
+    /// gets the process-wide tap, which mutes it on all devices; that costs multichannel
+    /// capture and nothing else.
     private func preferredTapSourceDeviceUID(for app: AudioApp, outputUIDs: [String], isFollowsDefault: Bool) -> String? {
-        guard isFollowsDefault else { return nil }
+        guard isFollowsDefault, !mayPlayToSoftwareVolumeOutput else { return nil }
         guard let defaultUID = deviceVolumeMonitor.defaultDeviceUID, outputUIDs.contains(defaultUID) else { return nil }
         return processOutputDeviceUIDs(app).contains(defaultUID) ? defaultUID : nil
+    }
+
+    private var mayPlayToSoftwareVolumeOutput: Bool {
+        settingsManager.hasStoredSoftwareVolumeDevice
+            || deviceMonitor.outputDevices.contains { outputVolumeBackend(for: $0.id) == .software }
+    }
+
+    /// Level above which a tap counts as playing right now (-60 dBFS peak).
+    private static let audibleLevel: Float = 0.001
+
+    /// Taps in the order a routing pass should move them: apps that are audible right now
+    /// first. The moves run one after another, and a silent app must not hold up one that plays.
+    private func playingFirst<T>(_ items: [T], tap: (T) -> (any ProcessTapControlling)?) -> [T] {
+        func isPlaying(_ item: T) -> Bool {
+            guard let tap = tap(item) else { return false }
+            return !tap.isSuspended && tap.audioLevel > Self.audibleLevel
+        }
+        return items.filter(isPlaying) + items.filter { !isPlaying($0) }
     }
 
     private func cleanupStaleTaps() {

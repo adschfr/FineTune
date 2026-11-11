@@ -54,10 +54,16 @@ nonisolated enum DeviceSwitchMode: Equatable {
     /// The app may be playing: blend from the old device to the new one.
     case crossfade
 
-    /// - Parameter wasSuspended: the tap's IO proc was stopped when the switch began, which
-    ///   the engine does after the app has been silent for 10 s.
-    static func mode(sourceDeviceDead: Bool, wasSuspended: Bool) -> DeviceSwitchMode {
+    /// Peak level above which a tap counts as playing right now (-60 dBFS).
+    static let audibleLevel: Float = 0.001
+
+    /// - Parameters:
+    ///   - wasSuspended: the tap's IO proc was stopped when the switch began, which the
+    ///     engine does after the app has been silent for 10 s.
+    ///   - isAudible: the tap carries sound right now. A running tap without sound has
+    ///     nothing to blend either, and its replacement gets no callbacks to fade with.
+    static func mode(sourceDeviceDead: Bool, wasSuspended: Bool, isAudible: Bool) -> DeviceSwitchMode {
         if sourceDeviceDead { return .destructive }
-        return wasSuspended ? .direct : .crossfade
+        return (wasSuspended || !isAudible) ? .direct : .crossfade
     }
 }

@@ -4,6 +4,10 @@ FineTune Fork versions follow YEAR.MONTH.N: the year and month of the release, t
 
 ## 2026.11.2 (unreleased)
 
+### Fixed
+
+- **No loud burst when sound moves to a TV or monitor while it plays.** On an output without its own volume control FineTune is the only volume. When the output changed during playback, for example from the MacBook speakers or AirPods to a TV, the sound could hit the TV at full level for a fraction of a second. Two things caused it: the app reached the new output before FineTune's tap did and played there unmuted (measured: 0.3 s), and the new tap started with the volume of the old output. FineTune now mutes each app on all outputs at once, starts on the new output with that output's volume, and moves the app that is playing first. Apps that follow the default output are captured in stereo while such an output is connected or known.
+
 ### Added
 
 - **The speaker icon in the menu bar shows the level without steps, and can show the microphone.** With the icon style **Speaker**, the waves fill gradually with the volume instead of jumping between four pictures. Under Settings → General → **Level Shown** you choose the output volume, the microphone level, or both side by side. It uses the system symbols, so it matches the other icons in the menu bar. In this style the volume keys no longer flash the device icon, because the icon shows the level itself.

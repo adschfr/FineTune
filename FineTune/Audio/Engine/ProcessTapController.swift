@@ -53,6 +53,10 @@ final class ProcessTapController: ProcessTapControlling {
     private nonisolated(unsafe) var _primaryCurrentVolume: Float = 1.0
     /// Current ramped volume for secondary tap during crossfade
     private nonisolated(unsafe) var _secondaryCurrentVolume: Float = 1.0
+    /// Target gain of the secondary tap while it moves to a device that needs another gain
+    /// than the current one; negative when the secondary follows `_volume`. Without it the
+    /// new device plays at the old device's gain until the switch is over.
+    private nonisolated(unsafe) var _secondaryVolumeOverride: Float = -1
     /// Emergency silence flag - zeroes output immediately (used during destructive device switch)
     /// Unlike _isMuted, this bypasses all processing including VU metering
     private nonisolated(unsafe) var _forceSilence: Bool = false
@@ -768,18 +772,20 @@ final class ProcessTapController: ProcessTapControlling {
 
     /// Switch to a single device (convenience for backward compatibility).
     /// - Parameter sourceDeviceDead: If true, skips crossfade (source has no audio to blend from).
-    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String? = nil, sourceDeviceDead: Bool = false, autoEQProfile: AutoEQProfile? = nil) async throws {
-        try await updateDevices(to: [newDeviceUID], preferredTapSourceDeviceUID: preferredTapSourceDeviceUID, sourceDeviceDead: sourceDeviceDead, autoEQProfile: autoEQProfile)
+    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String? = nil, sourceDeviceDead: Bool = false, destinationVolume: Float? = nil, autoEQProfile: AutoEQProfile? = nil) async throws {
+        try await updateDevices(to: [newDeviceUID], preferredTapSourceDeviceUID: preferredTapSourceDeviceUID, sourceDeviceDead: sourceDeviceDead, destinationVolume: destinationVolume, autoEQProfile: autoEQProfile)
     }
 
     /// - Parameter sourceDeviceDead: If true, skips crossfade and uses destructive switch
     ///   (the source device is disconnected, so there's no audio to blend from).
-    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String? = nil, sourceDeviceDead: Bool = false, autoEQProfile: AutoEQProfile? = nil) async throws {
+    /// - Parameter destinationVolume: see `ProcessTapControlling.switchDevice`.
+    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String? = nil, sourceDeviceDead: Bool = false, destinationVolume: Float? = nil, autoEQProfile: AutoEQProfile? = nil) async throws {
         precondition(!newDeviceUIDs.isEmpty, "Must have at least one target device")
         self.preferredTapSourceDeviceUID = preferredTapSourceDeviceUID
 
         // Crossfade and destructive switch both expect a running primary IO proc.
         let wasSuspended = isSuspended
+        let isAudible = audioLevel > DeviceSwitchMode.audibleLevel
         if newDeviceUIDs != currentDeviceUIDs { try resume() }
 
         guard activated else {
@@ -796,18 +802,18 @@ final class ProcessTapController: ProcessTapControlling {
         // All devices in the aggregate will be included
         let primaryDeviceUID = newDeviceUIDs[0]
 
-        let mode = DeviceSwitchMode.mode(sourceDeviceDead: sourceDeviceDead, wasSuspended: wasSuspended)
+        let mode = DeviceSwitchMode.mode(sourceDeviceDead: sourceDeviceDead, wasSuspended: wasSuspended, isAudible: isAudible)
         if mode == .destructive {
             // Source device is disconnected — no audio to crossfade from.
             // Go straight to destructive switch with shortened settle time.
             guard primaryResources.tapDescription != nil else {
                 throw CrossfadeError.noTapDescription
             }
-            try await performDestructiveDeviceSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, sourceAlreadySilent: true)
+            try await performDestructiveDeviceSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, sourceAlreadySilent: true, destinationVolume: destinationVolume)
         } else {
             crossfadeTask?.cancel()
             crossfadeTask = Task {
-                try await performCrossfadeSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, autoEQProfile: autoEQProfile, sourceSilent: mode == .direct)
+                try await performCrossfadeSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, autoEQProfile: autoEQProfile, sourceSilent: mode == .direct, destinationVolume: destinationVolume)
             }
             do {
                 try await crossfadeTask!.value
@@ -815,11 +821,11 @@ final class ProcessTapController: ProcessTapControlling {
                 logger.info("[UPDATE] Crossfade cancelled by invalidate()")
                 return
             } catch {
-                logger.warning("[UPDATE] Crossfade failed: \(error.localizedDescription), using fallback")
+                logger.warning("[UPDATE] Crossfade failed: \(error.localizedDescription, privacy: .public), using fallback")
                 guard primaryResources.tapDescription != nil else {
                     throw CrossfadeError.noTapDescription
                 }
-                try await performDestructiveDeviceSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, autoEQProfile: autoEQProfile)
+                try await performDestructiveDeviceSwitch(to: primaryDeviceUID, allDeviceUIDs: newDeviceUIDs, destinationVolume: destinationVolume, autoEQProfile: autoEQProfile)
             }
             crossfadeTask = nil
         }
@@ -1032,7 +1038,9 @@ final class ProcessTapController: ProcessTapControlling {
     ///   been silent for a while. Nothing plays that could be blended, and the new tap gets no
     ///   callbacks until the app plays again, so waiting for the fade would only run into its
     ///   timeout. The new tap is promoted at once instead.
-    private func performCrossfadeSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, autoEQProfile: AutoEQProfile? = nil, sourceSilent: Bool = false) async throws {
+    /// - Parameter destinationVolume: tap gain on the new device. The secondary tap starts
+    ///   at it and holds it, while the primary keeps the gain of the device it still plays to.
+    private func performCrossfadeSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, autoEQProfile: AutoEQProfile? = nil, sourceSilent: Bool = false, destinationVolume: Float? = nil) async throws {
         let deviceUIDs = allDeviceUIDs ?? [primaryDeviceUID]
         // Re-entrant guard (ORCH-001): if already switching, tear down in-progress secondary
         if isSwitching {
@@ -1058,8 +1066,13 @@ final class ProcessTapController: ProcessTapControlling {
         // totalSamples is set inside createSecondaryTap after reading sample rate.
         crossfadeState.beginWarmup()
 
+        // Set on every switch, before the secondary IO proc can run, so a value left by a
+        // failed switch never reaches a later one.
+        _secondaryVolumeOverride = destinationVolume ?? -1
+        OSMemoryBarrier()
+
         logger.info("[CROSSFADE] Step 3: Creating secondary tap for \(deviceUIDs.count) device(s)")
-        try createSecondaryTap(for: deviceUIDs, autoEQProfile: autoEQProfile)
+        try createSecondaryTap(for: deviceUIDs, autoEQProfile: autoEQProfile, initialVolume: destinationVolume)
 
         // LIFE-004/005: Ensure secondary tap is cleaned up if crossfade fails or is cancelled
         var crossfadeCompleted = false
@@ -1069,6 +1082,7 @@ final class ProcessTapController: ProcessTapControlling {
                 cleanupSecondaryTap()
                 crossfadeState.complete()
             }
+            _secondaryVolumeOverride = -1
         }
 
         if sourceSilent {
@@ -1118,6 +1132,13 @@ final class ProcessTapController: ProcessTapControlling {
         logger.info("[CROSSFADE] Crossfade complete, promoting secondary")
 
         destroyPrimaryTap()
+        // The promoted tap reads `_volume` from here on. It must already hold the new
+        // device's gain, or the tap would ramp back to the old one until the engine
+        // applies the output state after the switch.
+        if let destinationVolume {
+            _volume = destinationVolume
+            OSMemoryBarrier()
+        }
         promoteSecondaryToPrimary()
 
         crossfadeState.complete()
@@ -1126,7 +1147,7 @@ final class ProcessTapController: ProcessTapControlling {
         logger.info("[CROSSFADE] Complete")
     }
 
-    private func createSecondaryTap(for outputUIDs: [String], autoEQProfile: AutoEQProfile? = nil) throws {
+    private func createSecondaryTap(for outputUIDs: [String], autoEQProfile: AutoEQProfile? = nil, initialVolume: Float? = nil) throws {
         precondition(!outputUIDs.isEmpty, "Must have at least one output device")
 
         let (tapDesc, tapID) = try createProcessTap(preferredDeviceUID: preferredTapSourceDeviceUID)
@@ -1174,7 +1195,7 @@ final class ProcessTapController: ProcessTapControlling {
         let rampTimeSeconds: Float = 0.030
         secondaryRampCoefficient = 1 - exp(-1 / (Float(sampleRate) * rampTimeSeconds))
 
-        _secondaryCurrentVolume = _primaryCurrentVolume
+        _secondaryCurrentVolume = initialVolume ?? _primaryCurrentVolume
 
         // Create independent EQ processors for the secondary tap.
         // Each tap needs its own biquad delay buffers — sharing would corrupt filter state
@@ -1302,9 +1323,11 @@ final class ProcessTapController: ProcessTapControlling {
     /// Performs a destructive (non-crossfade) device switch with silence padding.
     /// - Parameter sourceAlreadySilent: If true (e.g. source device disconnected), skips the
     ///   pre-switch silence wait and uses a shorter post-switch settle time.
-    private func performDestructiveDeviceSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, sourceAlreadySilent: Bool = false, autoEQProfile: AutoEQProfile? = nil) async throws {
+    /// - Parameter destinationVolume: tap gain on the new device; the fade-in ends at it
+    ///   instead of at the gain of the device the tap came from.
+    private func performDestructiveDeviceSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, sourceAlreadySilent: Bool = false, destinationVolume: Float? = nil, autoEQProfile: AutoEQProfile? = nil) async throws {
         let deviceUIDs = allDeviceUIDs ?? [primaryDeviceUID]
-        let originalVolume = _volume
+        let originalVolume = destinationVolume ?? _volume
 
         _forceSilence = true
         OSMemoryBarrier()
@@ -1757,7 +1780,7 @@ final class ProcessTapController: ProcessTapControlling {
             return
         }
 
-        let targetVol = _volume
+        var targetVol = _volume
         var currentVol: Float
         let crossfadeMultiplier: Float
         let rampCoeff: Float
@@ -1782,6 +1805,8 @@ final class ProcessTapController: ProcessTapControlling {
             loudnessEqualizerProc = loudnessEqualizerProcessor
             loudnessCompensatorProc = loudnessCompensator
         } else {
+            let secondaryOverride = _secondaryVolumeOverride
+            if secondaryOverride >= 0 { targetVol = secondaryOverride }
             currentVol = _secondaryCurrentVolume
             // Secondary uses sine curve (0→1).
             // .warmingUp → 0.0 (muted), .crossfading → sin(progress*π/2), .idle → 1.0

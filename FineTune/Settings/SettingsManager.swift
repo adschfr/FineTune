@@ -457,6 +457,12 @@ final class SettingsManager {
 
     // MARK: - Software Output Device Volume
 
+    /// True once any output has had its volume regulated in software (e.g. a TV over HDMI).
+    /// Such a device can reconnect and become the default output at any moment.
+    var hasStoredSoftwareVolumeDevice: Bool {
+        !settings.softwareDeviceVolumes.isEmpty
+    }
+
     func getSoftwareDeviceVolume(for deviceUID: String) -> Float? {
         settings.softwareDeviceVolumes[deviceUID]
     }

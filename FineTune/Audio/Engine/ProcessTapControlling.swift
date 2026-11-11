@@ -26,8 +26,13 @@ protocol ProcessTapControlling: AnyObject, Sendable {
     /// - digitalGain: gain already applied in the tap before the compensator (digital headroom).
     func updateLoudnessCompensation(listeningVolume: Float, digitalGain: Float, enabled: Bool)
     func updateLoudnessEqualization(_ settings: LoudnessEqualizerSettings)
-    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, autoEQProfile: AutoEQProfile?) async throws
-    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, autoEQProfile: AutoEQProfile?) async throws
+    /// - Parameter destinationVolume: the tap gain that applies on the new device (app volume
+    ///   × boost × software device gain). The tap uses it from the first buffer it plays
+    ///   there. Without it the new device would get the old device's gain until the engine
+    ///   applies the new one after the switch: unity gain when coming from a hardware-volume
+    ///   output, which on a software-volume output such as a TV is full scale.
+    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws
+    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws
     func hasRecentAudioCallback(within seconds: Double) -> Bool
     func isHealthCheckEligible(minActiveSeconds: Double) -> Bool
     func hasOutputSampleRateMismatch() -> Bool
@@ -52,14 +57,14 @@ extension ProcessTapControlling {
         try activate(initial: TapInitialState())
     }
 
-    /// Convenience: defaults sourceDeviceDead to false, autoEQProfile to nil.
-    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, autoEQProfile: AutoEQProfile?) async throws {
-        try await switchDevice(to: newDeviceUID, preferredTapSourceDeviceUID: preferredTapSourceDeviceUID, sourceDeviceDead: false, autoEQProfile: autoEQProfile)
+    /// Convenience: defaults sourceDeviceDead to false.
+    func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
+        try await switchDevice(to: newDeviceUID, preferredTapSourceDeviceUID: preferredTapSourceDeviceUID, sourceDeviceDead: false, destinationVolume: destinationVolume, autoEQProfile: autoEQProfile)
     }
 
-    /// Convenience: defaults sourceDeviceDead to false, autoEQProfile to nil.
-    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, autoEQProfile: AutoEQProfile?) async throws {
-        try await updateDevices(to: newDeviceUIDs, preferredTapSourceDeviceUID: preferredTapSourceDeviceUID, sourceDeviceDead: false, autoEQProfile: autoEQProfile)
+    /// Convenience: defaults sourceDeviceDead to false.
+    func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
+        try await updateDevices(to: newDeviceUIDs, preferredTapSourceDeviceUID: preferredTapSourceDeviceUID, sourceDeviceDead: false, destinationVolume: destinationVolume, autoEQProfile: autoEQProfile)
     }
 
     func invalidateAsync() async {

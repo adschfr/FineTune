@@ -39,6 +39,11 @@ about half a day. The files hold app and device names, so remove those before sh
   audio that starts before the IO proc runs is held back instead of playing unprocessed. Taps of silent
   apps are kept and their IO proc is stopped after 10 s, then restarted when the app plays again,
   instead of being rebuilt from scratch.
+- **No full-scale burst when a playing app moves to a software-volume output.** Apps that follow the
+  default used a tap bound to one device, which mutes the app on that device only; after a default
+  change the app reached the new output ahead of its tap. While a software-volume output is connected
+  or known, every app gets the process-wide tap. The destination's gain is handed to the tap before the
+  switch, and a routing pass moves audible apps first.
 - **Mac can sleep while nothing plays** (#465). Suspended taps do not hold the output device running.
 - **New helper processes are covered** (#248, #373). When an app starts another audio process
   (a new browser tab, `afplay` in a terminal, Spotify video), the existing tap is updated in place.
