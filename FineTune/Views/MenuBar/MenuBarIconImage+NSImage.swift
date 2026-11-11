@@ -8,13 +8,25 @@ import AppKit
 @MainActor
 extension MenuBarIconImage {
     /// The status item is variable-length: icons of differing sizes resize it and shift every neighboring menu bar item.
-    static let canvasSize = NSSize(width: 22, height: 18)
+    static let canvasSize = NSSize(width: 24, height: 18)
+
+    /// Size and weight of the system's own menu bar symbols (Wi-Fi, Focus, Control Center),
+    /// measured against them on macOS 27. The default configuration is a size smaller and lighter.
+    static let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+
+    /// Vertical origin that puts a symbol where the menu bar puts its own: the alignment rect
+    /// (the cap-height box) is centred, the glyph may reach above and below it.
+    static func baselineOriginY(for image: NSImage, scale: CGFloat = 1, canvasHeight: CGFloat) -> CGFloat {
+        let alignment = image.alignmentRect
+        return canvasHeight / 2 - (alignment.midY * scale)
+    }
 
     func nsImage(accessibilityDescription: String = "FineTune") -> NSImage? {
         let source: NSImage?
         switch self {
         case .systemSymbol(let name):
-            source = NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription)
+            source = NSImage(systemSymbolName: name, accessibilityDescription: accessibilityDescription)?
+                .withSymbolConfiguration(Self.symbolConfiguration)
         case .asset(let name):
             source = NSImage(named: name)
         case .levels(let output, let input):
@@ -24,9 +36,13 @@ extension MenuBarIconImage {
 
         let canvas = Self.canvasSize
         let scale = min(1, canvas.width / source.size.width, canvas.height / source.size.height)
+        let isSymbol: Bool
+        if case .systemSymbol = self { isSymbol = true } else { isSymbol = false }
         let drawRect = NSRect(
             x: (canvas.width - source.size.width * scale) / 2,
-            y: (canvas.height - source.size.height * scale) / 2,
+            y: isSymbol
+                ? Self.baselineOriginY(for: source, scale: scale, canvasHeight: canvas.height)
+                : (canvas.height - source.size.height * scale) / 2,
             width: source.size.width * scale,
             height: source.size.height * scale
         )
@@ -49,9 +65,9 @@ extension MenuBarIconImage {
 extension MenuBarIconImage {
     /// Width of `speaker.wave.3.fill`, the widest speaker glyph. The speaker body sits at the
     /// left of that glyph, so narrower speaker glyphs are left-aligned and the body never moves.
-    static let speakerSlotWidth: CGFloat = 22
+    static let speakerSlotWidth: CGFloat = 24
     /// Width of `mic.and.signal.meter.fill`. The microphone sits at its right.
-    static let microphoneSlotWidth: CGFloat = 17
+    static let microphoneSlotWidth: CGFloat = 19
     static let slotGap: CGFloat = 4
 
     static func levelsCanvasSize(output: Bool, input: Bool) -> NSSize {
@@ -85,7 +101,7 @@ extension MenuBarIconImage {
                 systemSymbolName: symbol,
                 variableValue: variableValue(lit: count, of: steps),
                 accessibilityDescription: nil
-            )
+            )?.withSymbolConfiguration(symbolConfiguration)
         }
         guard let base = image(lit) else { return [] }
         guard next > 0, let upper = image(lit + 1) else { return [LevelLayer(image: base, weight: 1)] }
@@ -93,7 +109,9 @@ extension MenuBarIconImage {
     }
 
     private static func plain(_ symbol: String) -> [LevelLayer] {
-        NSImage(systemSymbolName: symbol, accessibilityDescription: nil).map { [LevelLayer(image: $0, weight: 1)] } ?? []
+        NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(symbolConfiguration)
+            .map { [LevelLayer(image: $0, weight: 1)] } ?? []
     }
 
     private static func speakerLayers(_ level: MenuBarLevel) -> [LevelLayer] {
@@ -117,7 +135,8 @@ extension MenuBarIconImage {
         func place(_ layers: [LevelLayer], slotX: CGFloat, slotWidth: CGFloat, alignRight: Bool, nudge: CGFloat = 0) -> Bool {
             guard let size = layers.first?.image.size else { return false }
             let x = (alignRight ? slotX + slotWidth - size.width : slotX) + nudge
-            placed.append((layers, NSPoint(x: x, y: (canvas.height - size.height) / 2)))
+            guard let image = layers.first?.image else { return false }
+            placed.append((layers, NSPoint(x: x, y: baselineOriginY(for: image, canvasHeight: canvas.height))))
             return true
         }
 

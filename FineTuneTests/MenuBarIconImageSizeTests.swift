@@ -62,16 +62,30 @@ struct MenuBarIconImageSizeTests {
 
     @Test("the slots cover the natural size of their widest glyphs")
     func slotsCoverNaturalSizes() throws {
+        func size(_ name: String) throws -> NSSize {
+            try #require(NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(MenuBarIconImage.symbolConfiguration)).size
+        }
         for name in ["speaker.wave.3.fill", "speaker.slash.fill"] {
-            let natural = try #require(NSImage(systemSymbolName: name, accessibilityDescription: nil)).size
+            let natural = try size(name)
             #expect(natural.width <= MenuBarIconImage.speakerSlotWidth, "\(name)")
             #expect(natural.height <= MenuBarIconImage.canvasSize.height, "\(name)")
         }
         for name in ["mic.and.signal.meter.fill", "mic.slash.fill"] {
-            let natural = try #require(NSImage(systemSymbolName: name, accessibilityDescription: nil)).size
+            let natural = try size(name)
             #expect(natural.width <= MenuBarIconImage.microphoneSlotWidth, "\(name)")
             #expect(natural.height <= MenuBarIconImage.canvasSize.height, "\(name)")
         }
+    }
+
+    @Test("symbols sit on the menu bar's baseline: the alignment rect is centred, not the image")
+    func baselineOrigin() throws {
+        let image = try #require(NSImage(systemSymbolName: "speaker.wave.3.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(MenuBarIconImage.symbolConfiguration))
+        let originY = MenuBarIconImage.baselineOriginY(for: image, canvasHeight: 18)
+        #expect(abs(originY + image.alignmentRect.midY - 9) < 1e-9)
+        let scaled = MenuBarIconImage.baselineOriginY(for: image, scale: 0.5, canvasHeight: 18)
+        #expect(abs(scaled + image.alignmentRect.midY * 0.5 - 9) < 1e-9)
     }
 
     @Test("a level lights whole steps and fades the next one in")
