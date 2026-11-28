@@ -6,16 +6,20 @@ import Testing
 
 @Suite("DeviceSwitchMode")
 struct DeviceSwitchModeTests {
-    @Test("A dead source device always means tear down and rebuild")
+    @Test("A dead source device means tear down and rebuild for a running tap")
     func deadSource() {
         #expect(DeviceSwitchMode.mode(sourceDeviceDead: true, wasSuspended: false, isAudible: true) == .destructive)
-        #expect(DeviceSwitchMode.mode(sourceDeviceDead: true, wasSuspended: true, isAudible: false) == .destructive)
+        #expect(DeviceSwitchMode.mode(sourceDeviceDead: true, wasSuspended: false, isAudible: false) == .destructive)
     }
 
-    @Test("A suspended tap moves without waiting for a fade")
+    @Test("A suspended tap is rebuilt stopped, whatever else holds")
     func suspendedApp() {
-        #expect(DeviceSwitchMode.mode(sourceDeviceDead: false, wasSuspended: true, isAudible: false) == .direct)
-        #expect(DeviceSwitchMode.mode(sourceDeviceDead: false, wasSuspended: true, isAudible: true) == .direct)
+        // Every other mode runs IO on the device the tap leaves or the one it moves to.
+        for sourceDeviceDead in [false, true] {
+            for isAudible in [false, true] {
+                #expect(DeviceSwitchMode.mode(sourceDeviceDead: sourceDeviceDead, wasSuspended: true, isAudible: isAudible) == .stopped)
+            }
+        }
     }
 
     @Test("A running tap without sound moves without waiting for a fade, too")

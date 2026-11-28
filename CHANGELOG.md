@@ -7,6 +7,7 @@ FineTune Fork versions follow YEAR.MONTH.N: the year and month of the release, t
 ### Fixed
 
 - **No loud burst when sound moves to a TV or monitor while it plays.** On an output without its own volume control FineTune is the only volume. When the output changed during playback, for example from the MacBook speakers or AirPods to a TV, the sound could hit the TV at full level for a fraction of a second. Two things caused it: the app reached the new output before FineTune's tap did and played there unmuted (measured: 0.3 s), and the new tap started with the volume of the old output. FineTune now mutes each app on all outputs at once, starts on the new output with that output's volume, and moves the app that is playing first. Apps that follow the default output are captured in stereo while such an output is connected or known.
+- **AirPods that switch to an iPhone are no longer pulled back to the Mac.** When AirPods moved to another device, FineTune moved its paused apps to the next output, and for that it briefly restarted their sound stream on the AirPods. macOS took this as the Mac using the AirPods and moved them back. Paused apps now change outputs without a sound stream on the old or the new output, and an app that has just stopped playing is treated as paused. Found and traced by [oenderg](https://github.com/oenderg) in [#1](https://github.com/adschfr/FineTune/pull/1).
 
 ### Added
 

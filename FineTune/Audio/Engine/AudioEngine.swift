@@ -1577,6 +1577,7 @@ final class AudioEngine {
                   let targetUID = appDeviceRouting[pid],
                   tap.currentDeviceUIDs != [targetUID] else { continue }
             let app = tap.app
+            suspendBeforeSwitchIfIdle(tap, pid: pid)
             do {
                 let profile = autoEQProfileForActivation(deviceUID: targetUID)
                 let preferredTapSourceUID = preferredTapSourceDeviceUID(for: app, outputUIDs: [targetUID], isFollowsDefault: true)
@@ -1587,6 +1588,23 @@ final class AudioEngine {
                 logger.error("Failed to switch \(app.name) to \(targetUID): \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// Suspends a tap ahead of a device switch when its app already stopped playing but the
+    /// `tapSuspendDelay` has not run out yet. A suspended tap moves without IO on either
+    /// device. A running one keeps the device it leaves busy for the length of the switch,
+    /// and when that device is a pair of AirPods another device has just taken over, macOS
+    /// takes them back for the Mac (adschfr/FineTune#1).
+    ///
+    /// Three conditions, so a playing app is never cut off: the engine saw the app idle
+    /// before this pass (`tapSilentSince`), none of its processes runs IO now, and the tap
+    /// carries no sound. During an output change a playing app can report "not running" for
+    /// a moment, which alone must not suspend it.
+    private func suspendBeforeSwitchIfIdle(_ tap: any ProcessTapControlling, pid: pid_t) {
+        guard !tap.isSuspended, tapSilentSince[pid] != nil,
+              tap.audioLevel <= Self.audibleLevel,
+              !tap.app.processObjectIDs.contains(where: isProcessRunning) else { return }
+        tap.suspend()
     }
 
     /// Called when device disappears - updates routing and switches taps immediately

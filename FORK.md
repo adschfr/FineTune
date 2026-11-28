@@ -44,6 +44,14 @@ about half a day. The files hold app and device names, so remove those before sh
   change the app reached the new output ahead of its tap. While a software-volume output is connected
   or known, every app gets the process-wide tap. The destination's gain is handed to the tap before the
   switch, and a routing pass moves audible apps first.
+- **Suspended taps change devices without running IO.** A device switch used to restart a suspended
+  tap's IO proc on the device it was leaving. On AirPods that had just moved to another device, macOS
+  took that as the Mac using them and moved them back. A suspended tap is now rebuilt on the new device
+  and stays stopped, also for a tap-source refresh and a sample-rate change, and a tap whose app has
+  already stopped playing is suspended before it follows the default. Problem and cause were found by
+  oenderg in [adschfr/FineTune#1](https://github.com/adschfr/FineTune/pull/1). The fork keeps the
+  crossfade for audible apps that leave a Bluetooth output, which that pull request replaced with a
+  hard switch.
 - **Mac can sleep while nothing plays** (#465). Suspended taps do not hold the output device running.
 - **New helper processes are covered** (#248, #373). When an app starts another audio process
   (a new browser tab, `afplay` in a terminal, Spotify video), the existing tap is updated in place.

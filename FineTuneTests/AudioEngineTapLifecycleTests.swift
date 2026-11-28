@@ -82,6 +82,7 @@ private func makeFixture(
         processMonitor: processMonitor,
         deviceVolumeMonitor: deviceVolume,
         tapFactory: { app, uids, _ in try taps.make(app: app, deviceUIDs: uids) },
+        isAlive: { _ in true },
         isProcessRunning: { running.ids.contains($0) },
         currentDate: { clock.now },
         staleCleanupDebounce: staleCleanupDebounce,
@@ -361,6 +362,107 @@ struct AudioEngineTapLifecycleTests {
         fix.running.ids.insert(helperProcess)
         fix.publish([withHelper])
         #expect(tap.resumeCount == 1)
+    }
+
+    // MARK: Device switches of idle taps (adschfr/FineTune#1)
+
+    /// macOS moves the default output from the TV to the speakers, the way it does when
+    /// AirPods leave for an iPhone.
+    private func moveDefaultToSpeakers(_ fix: Fixture) {
+        fix.deviceVolume.defaultDeviceID = AudioDeviceID(43)
+        fix.deviceVolume.defaultDeviceUID = fix.speakersUID
+        fix.deviceVolume.onDefaultDeviceChanged?(fix.speakersUID)
+    }
+
+    @Test("A suspended tap follows the default output without being resumed for the switch")
+    func suspendedTapFollowsDefaultWhileSuspended() async throws {
+        let fix = makeFixture()
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        stayIdle(fix, app, for: 10)
+        #expect(tap.isSuspended)
+
+        moveDefaultToSpeakers(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(tap.suspendedAtSwitch == [true])
+        #expect(tap.isSuspended)
+        #expect(tap.resumeCount == 0)
+        // The gain for the new device travels with the switch, so the first IO cycle after
+        // the resume already plays at it.
+        #expect(tap.switchDestinationVolumes.count == 1)
+        #expect(tap.switchDestinationVolumes.first != nil)
+
+        fix.running.ids.insert(mainProcess)
+        fix.publish([app])
+        #expect(!tap.isSuspended)
+        #expect(tap.resumeCount == 1)
+    }
+
+    @Test("A tap whose app just stopped playing is suspended before it follows the default output")
+    func recentlyIdleTapIsSuspendedBeforeSwitch() async throws {
+        let fix = makeFixture()
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        // Paused two seconds ago: the 10 s suspend delay has not run out.
+        stayIdle(fix, app, for: 2)
+        #expect(!tap.isSuspended)
+
+        moveDefaultToSpeakers(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(tap.suspendedAtSwitch == [true])
+        #expect(tap.suspendCount == 1)
+        #expect(tap.resumeCount == 0)
+
+        fix.running.ids.insert(mainProcess)
+        fix.publish([app])
+        #expect(!tap.isSuspended)
+    }
+
+    @Test("A playing tap is never suspended for a switch")
+    func playingTapIsNotSuspendedBeforeSwitch() async throws {
+        let fix = makeFixture()
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        tap.audioLevel = 0.3
+
+        moveDefaultToSpeakers(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(tap.suspendedAtSwitch == [false])
+        #expect(tap.suspendCount == 0)
+    }
+
+    @Test("\"Not running\" during the output change alone does not suspend a tap")
+    func transientNotRunningDoesNotSuspend() async throws {
+        let fix = makeFixture()
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        // The process drops its IO for the change of output. The engine has not seen the
+        // app idle before, so this is not a pause.
+        fix.running.ids.subtract(app.processObjectIDs)
+
+        moveDefaultToSpeakers(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(tap.suspendedAtSwitch == [false])
+        #expect(tap.suspendCount == 0)
+    }
+
+    @Test("A tap that still carries sound is not suspended, even when its app looks idle")
+    func audibleTapOfIdleLookingAppIsNotSuspended() async throws {
+        let fix = makeFixture()
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        stayIdle(fix, app, for: 2)
+        tap.audioLevel = 0.3
+
+        moveDefaultToSpeakers(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(tap.suspendedAtSwitch == [false])
+        #expect(tap.suspendCount == 0)
     }
 
     @Test("A saved app volume and the TV volume both apply when playback starts")

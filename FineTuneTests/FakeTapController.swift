@@ -88,10 +88,14 @@ final class FakeTapController: ProcessTapControlling {
     private(set) var switchTargets: [[String]] = []
     /// The gain the engine handed over for the destination of each switch.
     private(set) var switchDestinationVolumes: [Float?] = []
+    /// Whether the tap was suspended when each switch began. A real tap that is suspended
+    /// moves without starting IO on either device.
+    private(set) var suspendedAtSwitch: [Bool] = []
 
     func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
         switchTargets.append([newDeviceUID])
         switchDestinationVolumes.append(destinationVolume)
+        suspendedAtSwitch.append(isSuspended)
         if let switchDuration { try await Task.sleep(for: switchDuration) }
         currentDeviceUIDs = [newDeviceUID]
         tapSourceDeviceUID = preferredTapSourceDeviceUID
@@ -100,6 +104,7 @@ final class FakeTapController: ProcessTapControlling {
     func updateDevices(to newDeviceUIDs: [String], preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
         switchTargets.append(newDeviceUIDs)
         switchDestinationVolumes.append(destinationVolume)
+        suspendedAtSwitch.append(isSuspended)
         if let switchDuration { try await Task.sleep(for: switchDuration) }
         currentDeviceUIDs = newDeviceUIDs
         tapSourceDeviceUID = preferredTapSourceDeviceUID

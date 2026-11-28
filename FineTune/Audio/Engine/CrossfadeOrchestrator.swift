@@ -47,6 +47,9 @@ enum CrossfadeConfig {
 
 /// How a tap moves to another output device.
 nonisolated enum DeviceSwitchMode: Equatable {
+    /// The tap is suspended: rebuild it on the new device and leave it stopped. Neither the
+    /// old nor the new device starts IO until the app plays again.
+    case stopped
     /// The old device is gone: tear down and rebuild.
     case destructive
     /// The app is silent: build the new tap and promote it without waiting for a fade.
@@ -59,11 +62,14 @@ nonisolated enum DeviceSwitchMode: Equatable {
 
     /// - Parameters:
     ///   - wasSuspended: the tap's IO proc was stopped when the switch began, which the
-    ///     engine does after the app has been silent for 10 s.
+    ///     engine does once the app is silent. Restarting it for the switch would run IO on
+    ///     the device the tap is leaving. On AirPods that another device has just taken
+    ///     over, macOS reads this as the Mac using them and takes them back.
     ///   - isAudible: the tap carries sound right now. A running tap without sound has
     ///     nothing to blend either, and its replacement gets no callbacks to fade with.
     static func mode(sourceDeviceDead: Bool, wasSuspended: Bool, isAudible: Bool) -> DeviceSwitchMode {
+        if wasSuspended { return .stopped }
         if sourceDeviceDead { return .destructive }
-        return (wasSuspended || !isAudible) ? .direct : .crossfade
+        return isAudible ? .crossfade : .direct
     }
 }

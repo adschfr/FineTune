@@ -444,8 +444,11 @@ final class ProcessTapController: ProcessTapControlling {
     func recreateForOutputRateChange() async throws {
         guard activated, let primaryUID = currentDeviceUIDs.first else { return }
         guard primaryResources.tapDescription != nil else { throw CrossfadeError.noTapDescription }
-        try resume()
-        logger.info("[RATE] \(self.app.name): recreating aggregate at new rate")
+        logger.info("[RATE] \(self.app.name): recreating aggregate at new rate\(self.isSuspended ? " (suspended)" : "")")
+        if isSuspended {
+            try rebuildSuspended(on: currentDeviceUIDs)
+            return
+        }
         try await performFormatChangeSwitch(to: primaryUID, allDeviceUIDs: currentDeviceUIDs)
     }
 
@@ -783,11 +786,6 @@ final class ProcessTapController: ProcessTapControlling {
         precondition(!newDeviceUIDs.isEmpty, "Must have at least one target device")
         self.preferredTapSourceDeviceUID = preferredTapSourceDeviceUID
 
-        // Crossfade and destructive switch both expect a running primary IO proc.
-        let wasSuspended = isSuspended
-        let isAudible = audioLevel > DeviceSwitchMode.audibleLevel
-        if newDeviceUIDs != currentDeviceUIDs { try resume() }
-
         guard activated else {
             targetDeviceUIDs = newDeviceUIDs
             return
@@ -796,14 +794,16 @@ final class ProcessTapController: ProcessTapControlling {
         guard newDeviceUIDs != currentDeviceUIDs else { return }
 
         let startTime = CFAbsoluteTimeGetCurrent()
-        logger.notice("[UPDATE] Switching \(self.app.name) to \(newDeviceUIDs, privacy: .public)\(sourceDeviceDead ? " (source dead)" : "")")
+        logger.notice("[UPDATE] Switching \(self.app.name) to \(newDeviceUIDs, privacy: .public)\(sourceDeviceDead ? " (source dead)" : "")\(self.isSuspended ? " (suspended)" : "")")
 
         // For now, crossfade uses the first (primary) device
         // All devices in the aggregate will be included
         let primaryDeviceUID = newDeviceUIDs[0]
 
-        let mode = DeviceSwitchMode.mode(sourceDeviceDead: sourceDeviceDead, wasSuspended: wasSuspended, isAudible: isAudible)
-        if mode == .destructive {
+        let mode = DeviceSwitchMode.mode(sourceDeviceDead: sourceDeviceDead, wasSuspended: isSuspended, isAudible: audioLevel > DeviceSwitchMode.audibleLevel)
+        if mode == .stopped {
+            try rebuildSuspended(on: newDeviceUIDs, destinationVolume: destinationVolume, autoEQProfile: autoEQProfile)
+        } else if mode == .destructive {
             // Source device is disconnected — no audio to crossfade from.
             // Go straight to destructive switch with shortened settle time.
             guard primaryResources.tapDescription != nil else {
@@ -845,15 +845,18 @@ final class ProcessTapController: ProcessTapControlling {
         self.preferredTapSourceDeviceUID = preferredDeviceUID
         guard activated, let primaryUID = currentDeviceUIDs.first else { return }
         guard oldPreferred != preferredDeviceUID else { return }
-        let wasSuspended = isSuspended
-        try resume()
 
         let allUIDs = currentDeviceUIDs
-        logger.info("[REFRESH] Tap source changing for \(self.app.name): \(oldPreferred ?? "mixdown") → \(preferredDeviceUID ?? "mixdown")")
+        logger.info("[REFRESH] Tap source changing for \(self.app.name): \(oldPreferred ?? "mixdown") → \(preferredDeviceUID ?? "mixdown")\(self.isSuspended ? " (suspended)" : "")")
+
+        if isSuspended {
+            try rebuildSuspended(on: allUIDs)
+            return
+        }
 
         crossfadeTask?.cancel()
         crossfadeTask = Task {
-            try await performCrossfadeSwitch(to: primaryUID, allDeviceUIDs: allUIDs, sourceSilent: wasSuspended)
+            try await performCrossfadeSwitch(to: primaryUID, allDeviceUIDs: allUIDs)
         }
         do {
             try await crossfadeTask!.value
@@ -1034,10 +1037,10 @@ final class ProcessTapController: ProcessTapControlling {
 
     // MARK: - Crossfade Operations
 
-    /// - Parameter sourceSilent: The tap was suspended when the switch began, so the app has
-    ///   been silent for a while. Nothing plays that could be blended, and the new tap gets no
-    ///   callbacks until the app plays again, so waiting for the fade would only run into its
-    ///   timeout. The new tap is promoted at once instead.
+    /// - Parameter sourceSilent: The tap runs but carries no sound. Nothing plays that could
+    ///   be blended, and the new tap gets no callbacks until the app plays again, so waiting
+    ///   for the fade would only run into its timeout. The new tap is promoted at once instead.
+    ///   (A suspended tap does not come here, see `rebuildSuspended`.)
     /// - Parameter destinationVolume: tap gain on the new device. The secondary tap starts
     ///   at it and holds it, while the primary keeps the gain of the device it still plays to.
     private func performCrossfadeSwitch(to primaryDeviceUID: String, allDeviceUIDs: [String]? = nil, autoEQProfile: AutoEQProfile? = nil, sourceSilent: Bool = false, destinationVolume: Float? = nil) async throws {
@@ -1364,7 +1367,34 @@ final class ProcessTapController: ProcessTapControlling {
         logger.info("[SWITCH-DESTROY] Complete")
     }
 
-    private func performDeviceSwitch(to outputUIDs: [String]) throws {
+    /// Moves a suspended tap to `deviceUIDs` and leaves it suspended: the old IO proc is
+    /// not restarted and the new one is not started. `resume()` starts the new aggregate
+    /// when the app plays again; until then the `.muted` tap keeps the app silent.
+    ///
+    /// Restarting IO for the switch (as this code did before) ran the old device for the
+    /// length of the switch. On AirPods that had just moved to an iPhone, macOS read that
+    /// as the Mac using them and took them back. Reported with coreaudiod logs by oenderg
+    /// in adschfr/FineTune#1.
+    /// - Parameter destinationVolume: tap gain on the new device, the level `resume()`
+    ///   starts the first IO cycle with.
+    private func rebuildSuspended(on deviceUIDs: [String], destinationVolume: Float? = nil, autoEQProfile: AutoEQProfile? = nil) throws {
+        guard primaryResources.tapDescription != nil else {
+            throw CrossfadeError.noTapDescription
+        }
+        try performDeviceSwitch(to: deviceUIDs, startIO: false)
+        if let destinationVolume {
+            _volume = destinationVolume
+            OSMemoryBarrier()
+        }
+        if let autoEQProfile {
+            autoEQProcessor?.updateProfile(autoEQProfile)
+        }
+        logger.notice("[SWITCH-STOPPED] \(self.app.name) rebuilt on \(deviceUIDs, privacy: .public), IO stays stopped")
+    }
+
+    /// - Parameter startIO: false builds tap, aggregate and IO proc without starting the
+    ///   device, for a tap that stays suspended.
+    private func performDeviceSwitch(to outputUIDs: [String], startIO: Bool = true) throws {
         precondition(!outputUIDs.isEmpty, "Must have at least one output device")
 
         var newResources = TapResources()
@@ -1425,10 +1455,12 @@ final class ProcessTapController: ProcessTapControlling {
 
         disableHardwareInputStreams(aggregateID: newResources.aggregateDeviceID, procID: newResources.deviceProcID)
 
-        err = AudioDeviceStart(newResources.aggregateDeviceID, newResources.deviceProcID)
-        guard err == noErr else {
-            newResources.destroy()
-            throw CrossfadeError.tapCreationFailed(err)
+        if startIO {
+            err = AudioDeviceStart(newResources.aggregateDeviceID, newResources.deviceProcID)
+            guard err == noErr else {
+                newResources.destroy()
+                throw CrossfadeError.tapCreationFailed(err)
+            }
         }
 
         // Destroy old resources, adopt new
