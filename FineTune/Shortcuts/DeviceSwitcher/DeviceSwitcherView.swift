@@ -52,16 +52,21 @@ struct DeviceSwitcherView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 8)
-            HStack(alignment: .top, spacing: 4) {
-                ForEach(model.items(in: row)) { item in
-                    tile(
-                        item,
-                        row: row,
-                        isSelected: model.selectedUID(in: row) == item.uid,
-                        isRowActive: model.activeRow == row,
-                        isCurrent: (row == .output ? model.currentOutputUID : model.currentInputUID) == item.uid,
-                        fallbackSymbol: fallbackSymbol
-                    )
+            let lines = DeviceSwitcherDevices.lines(model.items(in: row))
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(line) { item in
+                            tile(
+                                item,
+                                row: row,
+                                isSelected: model.selectedUID(in: row) == item.uid,
+                                isRowActive: model.activeRow == row,
+                                isCurrent: (row == .output ? model.currentOutputUID : model.currentInputUID) == item.uid,
+                                fallbackSymbol: fallbackSymbol
+                            )
+                        }
+                    }
                 }
             }
         }

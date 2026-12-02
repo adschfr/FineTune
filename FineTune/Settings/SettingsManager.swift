@@ -74,6 +74,12 @@ nonisolated struct AppSettings: Codable, Equatable {
     // Keyed by ShortcutAction.rawValue. Values mirror what KeyboardShortcuts persists in
     // its UserDefaults; settings.json is the source of truth.
     var customShortcuts: [String: ShortcutCodable] = [:]
+    var deviceSwitcherPosition: DeviceSwitcherPosition = .pointer
+    var deviceSwitcherShowsInputs: Bool = true
+    /// Devices left out of the switcher, by UID with the name they had, so a device that is
+    /// not connected can still be listed and brought back.
+    var deviceSwitcherExcludedOutputs: [String: String] = [:]
+    var deviceSwitcherExcludedInputs: [String: String] = [:]
 
     // Appearance
     var appearance: AppearancePreference = .system  // Follow system appearance, or lock light/dark
@@ -111,6 +117,10 @@ nonisolated struct AppSettings: Codable, Equatable {
         mediaKeyControlEnabled = try c.decodeIfPresent(Bool.self, forKey: .mediaKeyControlEnabled) ?? true
         volumeHotkeyStep = try c.decodeIfPresent(VolumeHotkeyStep.self, forKey: .volumeHotkeyStep) ?? .normal
         customShortcuts = try c.decodeIfPresent([String: ShortcutCodable].self, forKey: .customShortcuts) ?? [:]
+        deviceSwitcherPosition = try c.decodeIfPresent(DeviceSwitcherPosition.self, forKey: .deviceSwitcherPosition) ?? .pointer
+        deviceSwitcherShowsInputs = try c.decodeIfPresent(Bool.self, forKey: .deviceSwitcherShowsInputs) ?? true
+        deviceSwitcherExcludedOutputs = try c.decodeIfPresent([String: String].self, forKey: .deviceSwitcherExcludedOutputs) ?? [:]
+        deviceSwitcherExcludedInputs = try c.decodeIfPresent([String: String].self, forKey: .deviceSwitcherExcludedInputs) ?? [:]
         appearance = try c.decodeIfPresent(AppearancePreference.self, forKey: .appearance) ?? .system
         popupSize = try c.decodeIfPresent(MenuBarPopupSize.self, forKey: .popupSize) ?? .comfortable
     }

@@ -59,6 +59,8 @@ final class DeviceSwitcherController: DeviceSwitcherPresenting {
     var currentModifiers: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
     /// Pointer position in screen coordinates. Overridable for testing.
     var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
+    /// Where the panel opens.
+    var position: () -> DeviceSwitcherPosition = { .pointer }
     /// Tests run the logic without a window.
     var showsPanel = true
 
@@ -254,9 +256,17 @@ final class DeviceSwitcherController: DeviceSwitcherPresenting {
         panel.contentView = hosting
 
         let pointer = pointerAtOpen
-        let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: size)
-        let origin = DeviceSwitcherPlacement.origin(pointer: pointer, size: size, visibleFrame: visible)
+        let pointerScreen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
+        let origin: NSPoint
+        switch position() {
+        case .pointer:
+            let visible = (pointerScreen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: .zero, size: size)
+            origin = DeviceSwitcherPlacement.origin(pointer: pointer, size: size, visibleFrame: visible)
+        case .center:
+            // The screen with the window in use, as the app switcher of macOS does.
+            let visible = (NSScreen.main ?? pointerScreen)?.visibleFrame ?? NSRect(origin: .zero, size: size)
+            origin = DeviceSwitcherPlacement.centered(size: size, visibleFrame: visible)
+        }
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
 
         panel.alphaValue = 0

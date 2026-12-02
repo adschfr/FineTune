@@ -175,3 +175,20 @@ enum VolumeHotkeyStep: String, Codable, CaseIterable, Identifiable, CustomString
         }
     }
 }
+
+/// Where the device switcher opens.
+enum DeviceSwitcherPosition: String, Codable, CaseIterable, Identifiable {
+    /// Centred on the pointer, moved inside the screen where needed.
+    case pointer
+    /// In the middle of the screen in use, like the app switcher of macOS.
+    case center
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .pointer: "At the Pointer"
+        case .center: "In the Center of the Screen"
+        }
+    }
+}

@@ -44,7 +44,8 @@ struct SettingsRootView: View {
                 accessibility: accessibility,
                 mediaKeyStatus: mediaKeyStatus,
                 mediaKeyMonitor: mediaKeyMonitor,
-                shortcutsRegistry: shortcutsRegistry
+                shortcutsRegistry: shortcutsRegistry,
+                audioEngine: audioEngine
             )
             .tabItem { Label("Shortcuts", systemImage: "command") }
             .tag(Section.shortcuts)

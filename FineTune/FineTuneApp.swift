@@ -249,17 +249,23 @@ struct FineTuneApp: App {
         let deviceSwitcher = DeviceSwitcherController(source: .init(
             outputs: { [weak engine] in
                 guard let engine else { return [] }
-                let current = engine.deviceVolumeMonitor.defaultDeviceUID
-                let all = engine.prioritySortedOutputDevices
-                let shown = all.filter { $0.uid == current || !settings.isOutputDeviceHidden($0.uid) }
-                return shown.isEmpty ? all : shown
+                return DeviceSwitcherDevices.listed(
+                    engine.prioritySortedOutputDevices,
+                    uid: \.uid,
+                    currentUID: engine.deviceVolumeMonitor.defaultDeviceUID,
+                    isHidden: { settings.isOutputDeviceHidden($0) },
+                    excluded: Set(settings.appSettings.deviceSwitcherExcludedOutputs.keys)
+                )
             },
             inputs: { [weak engine] in
-                guard let engine else { return [] }
-                let current = engine.deviceVolumeMonitor.defaultInputDeviceUID
-                let all = engine.prioritySortedInputDevices
-                let shown = all.filter { $0.uid == current || !settings.isInputDeviceHidden($0.uid) }
-                return shown.isEmpty ? all : shown
+                guard let engine, settings.appSettings.deviceSwitcherShowsInputs else { return [] }
+                return DeviceSwitcherDevices.listed(
+                    engine.prioritySortedInputDevices,
+                    uid: \.uid,
+                    currentUID: engine.deviceVolumeMonitor.defaultInputDeviceUID,
+                    isHidden: { settings.isInputDeviceHidden($0) },
+                    excluded: Set(settings.appSettings.deviceSwitcherExcludedInputs.keys)
+                )
             },
             currentOutputUID: { [weak engine] in engine?.deviceVolumeMonitor.defaultDeviceUID },
             currentInputUID: { [weak engine] in engine?.deviceVolumeMonitor.defaultInputDeviceUID },
@@ -283,6 +289,7 @@ struct FineTuneApp: App {
             deviceSwitcher: deviceSwitcher
         )
         deviceSwitcher.shortcutModifiers = { [weak registry] in registry?.modifiers(for: .switchAudioDevice) ?? [] }
+        deviceSwitcher.position = { settings.appSettings.deviceSwitcherPosition }
         _menuBarPopupController = State(initialValue: popupController)
         _shortcutsRegistry = State(initialValue: registry)
         _resolver = State(initialValue: resolver)

@@ -4,6 +4,7 @@
 
 import AppKit
 import AudioToolbox
+import SwiftUI
 import Testing
 @testable import FineTune
 
@@ -315,5 +316,86 @@ struct DeviceSwitcherControllerTests {
         #expect(DeviceSwitcherController.key(for: try event(36)) == .confirm)
         #expect(DeviceSwitcherController.key(for: try event(53)) == .cancel)
         #expect(DeviceSwitcherController.key(for: try event(0)) == nil)
+    }
+}
+
+// MARK: - What the switcher lists and where it opens
+
+struct DeviceSwitcherOptionsTests {
+    private func listed(_ all: [String], current: String?, hidden: Set<String> = [], excluded: Set<String> = []) -> [String] {
+        DeviceSwitcherDevices.listed(all, uid: { $0 }, currentUID: current, isHidden: { hidden.contains($0) }, excluded: excluded)
+    }
+
+    @Test("Devices left out of the switcher or hidden in FineTune are not listed")
+    func leftOut() {
+        #expect(listed(["tv", "teams", "blackhole", "airpods"], current: "tv", hidden: ["blackhole"], excluded: ["teams"]) == ["tv", "airpods"])
+    }
+
+    @Test("The device in use is listed even when it was left out")
+    func currentAlwaysListed() {
+        #expect(listed(["tv", "teams"], current: "teams", excluded: ["teams"]) == ["tv", "teams"])
+    }
+
+    @Test("If everything was left out, everything is listed")
+    func neverEmpty() {
+        #expect(listed(["tv", "speakers"], current: nil, excluded: ["tv", "speakers"]) == ["tv", "speakers"])
+    }
+
+    @Test("The order stays the one given")
+    func keepsOrder() {
+        #expect(listed(["c", "a", "b"], current: "a") == ["c", "a", "b"])
+    }
+
+    @Test("Up to five tiles share a line, more are split evenly")
+    func lines() {
+        #expect(DeviceSwitcherDevices.lines([Int]()).isEmpty)
+        #expect(DeviceSwitcherDevices.lines(Array(1...5)) == [[1, 2, 3, 4, 5]])
+        #expect(DeviceSwitcherDevices.lines(Array(1...6)) == [[1, 2, 3], [4, 5, 6]])
+        #expect(DeviceSwitcherDevices.lines(Array(1...7)) == [[1, 2, 3, 4], [5, 6, 7]])
+        #expect(DeviceSwitcherDevices.lines(Array(1...11)).map(\.count) == [4, 4, 3])
+    }
+
+    @Test("Centred, the panel sits in the middle of the screen in use")
+    func centred() {
+        let screen = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
+        let origin = DeviceSwitcherPlacement.centered(size: CGSize(width: 400, height: 200), visibleFrame: screen)
+        #expect(origin == CGPoint(x: 1440 + 760, y: 440))
+    }
+
+    @Test("The switcher opens at the pointer and shows microphones unless set otherwise")
+    func defaults() throws {
+        let fresh = AppSettings()
+        #expect(fresh.deviceSwitcherPosition == .pointer)
+        #expect(fresh.deviceSwitcherShowsInputs)
+        #expect(fresh.deviceSwitcherExcludedOutputs.isEmpty)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(decoded.deviceSwitcherPosition == .pointer)
+        #expect(decoded.deviceSwitcherShowsInputs)
+        #expect(decoded.deviceSwitcherExcludedInputs.isEmpty)
+    }
+
+    @Test("The choices survive saving and loading")
+    func roundTrip() throws {
+        var settings = AppSettings()
+        settings.deviceSwitcherPosition = .center
+        settings.deviceSwitcherShowsInputs = false
+        settings.deviceSwitcherExcludedOutputs = ["uid-teams": "Teams Audio"]
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.deviceSwitcherPosition == .center)
+        #expect(!decoded.deviceSwitcherShowsInputs)
+        #expect(decoded.deviceSwitcherExcludedOutputs == ["uid-teams": "Teams Audio"])
+    }
+
+    @Test("The settings list shows connected devices first, then left-out ones that are not connected")
+    @MainActor
+    func settingsEntries() {
+        typealias Section = DeviceSwitcherSettingsSection<EmptyView>
+        let connected = [
+            AudioDevice(id: 1, uid: "tv", name: "TV", icon: nil, supportsAutoEQ: false),
+            AudioDevice(id: 2, uid: "teams", name: "Teams Audio", icon: nil, supportsAutoEQ: false)
+        ]
+        let entries = Section.entries(connected: connected, excluded: ["teams": "Teams Audio", "old": "Old Speaker", "abc": "A Headset"])
+        #expect(entries.map(\.uid) == ["tv", "teams", "abc", "old"])
+        #expect(entries.map(\.isConnected) == [true, true, false, false])
     }
 }

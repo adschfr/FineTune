@@ -9,10 +9,12 @@ struct ShortcutsTab: View {
     @Bindable var mediaKeyStatus: MediaKeyStatus
     let mediaKeyMonitor: MediaKeyMonitor
     let shortcutsRegistry: ShortcutsRegistry
+    let audioEngine: AudioEngine
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                deviceSwitcherSection
                 volumeSection
                 mediaKeysSection
                 hotkeysSection
@@ -24,6 +26,22 @@ struct ShortcutsTab: View {
         .scrollIndicators(.never)
         .onChange(of: settings.appSettings.mediaKeyControlEnabled) { _, _ in
             mediaKeyMonitor.reconcile()
+        }
+    }
+
+    // MARK: - Device switcher
+
+    /// The switcher lists what FineTune lists, so devices hidden there are not offered here.
+    private var deviceSwitcherSection: some View {
+        DeviceSwitcherSettingsSection(
+            settings: settings,
+            outputs: audioEngine.prioritySortedOutputDevices.filter { !settings.isOutputDeviceHidden($0.uid) },
+            inputs: audioEngine.prioritySortedInputDevices.filter { !settings.isInputDeviceHidden($0.uid) }
+        ) {
+            KeyboardShortcuts.Recorder(
+                for: shortcutsRegistry.name(for: .switchAudioDevice),
+                onChange: shortcutsRegistry.recordCallback(for: .switchAudioDevice)
+            )
         }
     }
 
@@ -106,7 +124,9 @@ struct ShortcutsTab: View {
 
     private var hotkeysSection: some View {
         SettingsSection("Hotkeys") {
-            ForEach(Array(ShortcutAction.allCases.enumerated()), id: \.element) { index, action in
+            // The device switcher has its own section at the top.
+            let actions = ShortcutAction.allCases.filter { $0 != .switchAudioDevice }
+            ForEach(Array(actions.enumerated()), id: \.element) { index, action in
                 if index > 0 { SettingsRowDivider() }
                 SettingsRow(
                     action.displayName,

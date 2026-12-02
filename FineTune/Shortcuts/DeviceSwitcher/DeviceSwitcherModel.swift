@@ -112,6 +112,37 @@ nonisolated struct DeviceSwitcherModel: Equatable {
     }
 }
 
+nonisolated enum DeviceSwitcherDevices {
+    /// Most tiles in one line. More devices wrap onto further lines.
+    static let tilesPerLine = 5
+
+    /// The devices the switcher lists, in the order given: those that are neither hidden in
+    /// FineTune nor left out of the switcher. The device in use is always listed, so the
+    /// switcher shows where the sound is. If that leaves nothing, everything is listed.
+    static func listed<Device>(
+        _ all: [Device],
+        uid: (Device) -> String,
+        currentUID: String?,
+        isHidden: (String) -> Bool,
+        excluded: Set<String>
+    ) -> [Device] {
+        let listed = all.filter { device in
+            let id = uid(device)
+            return id == currentUID || !(isHidden(id) || excluded.contains(id))
+        }
+        return listed.isEmpty ? all : listed
+    }
+
+    /// Splits a row of tiles into lines of at most `tilesPerLine`, as even as possible:
+    /// six devices become three and three, not five and one.
+    static func lines<Element>(_ items: [Element]) -> [[Element]] {
+        guard items.count > tilesPerLine else { return items.isEmpty ? [] : [items] }
+        let lineCount = Int((Double(items.count) / Double(tilesPerLine)).rounded(.up))
+        let perLine = Int((Double(items.count) / Double(lineCount)).rounded(.up))
+        return stride(from: 0, to: items.count, by: perLine).map { Array(items[$0..<min($0 + perLine, items.count)]) }
+    }
+}
+
 nonisolated enum DeviceSwitcherPlacement {
     /// Distance the panel keeps from the edges of the screen.
     static let margin: CGFloat = 12
@@ -129,5 +160,10 @@ nonisolated enum DeviceSwitcherPlacement {
             x: clamp(pointer.x - size.width / 2, area.minX, area.maxX - size.width),
             y: clamp(pointer.y - size.height / 2, area.minY, area.maxY - size.height)
         )
+    }
+
+    /// Bottom-left corner of a panel of `size` in the middle of `visibleFrame`.
+    static func centered(size: CGSize, visibleFrame: CGRect) -> CGPoint {
+        origin(pointer: CGPoint(x: visibleFrame.midX, y: visibleFrame.midY), size: size, visibleFrame: visibleFrame)
     }
 }
