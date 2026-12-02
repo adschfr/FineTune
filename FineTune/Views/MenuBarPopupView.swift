@@ -576,6 +576,9 @@ struct MenuBarPopupView: View {
                     .id(PopupKeyboardNavModel.RowID.device(uid: device.uid))
                 }
             } else {
+                if !audioEngine.stalledOutputNames.isEmpty {
+                    StalledOutputNotice(deviceNames: Array(audioEngine.stalledOutputNames.values))
+                }
                 ForEach(sortedDevices) { device in
                     let selection = audioEngine.getAutoEQSelection(for: device.uid)
                     let profileName: String? = {

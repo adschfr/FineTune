@@ -45,6 +45,15 @@ final class AudioEngine {
     /// Interval of the tap health check. Overridable for testing.
     private let healthCheckInterval: Duration
 
+    /// Runs a few IO cycles of silence on an output to see whether the device itself runs.
+    private let probeOutputClock: (AudioDeviceID) async -> OutputClockResult
+    /// How often a stalled output is probed again. Overridable for testing.
+    private let stallRecheckInterval: Duration
+    private var stallRecoveryTask: Task<Void, Never>?
+    /// Outputs FineTune moved away from because they accept sound and play none, by UID
+    /// with their name. Shown in the popup.
+    private(set) var stalledOutputNames: [String: String] = [:]
+
     /// Coalesces app-list changes before stale taps are looked for. Overridable for testing.
     private let staleCleanupDebounce: Duration
     /// How long a tap whose process vanished is kept in case it comes back. Overridable for testing.
@@ -255,6 +264,8 @@ final class AudioEngine {
         staleCleanupDebounce: Duration = .milliseconds(350),
         staleTapGracePeriod: Duration = .seconds(30),
         healthCheckInterval: Duration = .seconds(2),
+        probeOutputClock: ((AudioDeviceID) async -> OutputClockResult)? = nil,
+        stallRecheckInterval: Duration = .seconds(30),
         startMonitorsAutomatically: Bool = true
     ) {
         self.permission = permission
@@ -275,6 +286,11 @@ final class AudioEngine {
         self.staleTapGracePeriod = staleTapGracePeriod
         self.startsSystemMonitors = startMonitorsAutomatically
         self.healthCheckInterval = healthCheckInterval
+        // An engine without system monitors (unit tests) never runs IO on a real device.
+        self.probeOutputClock = probeOutputClock ?? (startMonitorsAutomatically
+            ? { await OutputClockProbe.run(on: $0) }
+            : { _ in .unavailable })
+        self.stallRecheckInterval = stallRecheckInterval
 
         // If a custom deviceProvider is given, use it directly.
         // Otherwise create a real AudioDeviceMonitor (needed by DeviceVolumeMonitor and default tap factory).
@@ -2090,6 +2106,12 @@ final class AudioEngine {
 
         // Check if the new default device is known and alive.
         guard let newDevice = deviceMonitor.device(for: newDefaultUID) else {
+            if deviceMonitor.stalledOutputUIDs.contains(newDefaultUID) {
+                // macOS chose an output that does not run, e.g. after its display woke.
+                logger.notice("Default changed to an output that does not run, restoring the priority choice")
+                reEvaluateOutputDefault()
+                return
+            }
             if deviceMonitor.isOutputOfAbsentDisplay(newDefaultUID) {
                 // The output of a switched-off display became the default, e.g. macOS picked
                 // it when its cable was plugged in. It counts as disconnected, so go back to
@@ -2405,8 +2427,11 @@ final class AudioEngine {
                         consecutiveMisses[pid] = misses
 
                         if misses >= 3 {
-                            self.logger.warning("Tap for PID \(pid) unresponsive (\(misses) misses), recreating")
                             consecutiveMisses[pid] = 0
+                            // A new tap on an output that does not run would be as silent
+                            // as this one. Leave the output instead.
+                            if await self.leaveOutputIfStalled(tapOf: pid) { continue }
+                            self.logger.warning("Tap for PID \(pid) unresponsive (\(misses) misses), recreating")
                             await self.recreateTap(for: pid)
                         }
                     }
@@ -2439,6 +2464,70 @@ final class AudioEngine {
     /// software-volume output that would be full scale. If the replacement cannot be
     /// built, the old tap stays: the app is silent rather than unprocessed, and a later
     /// recreate can try again.
+    // MARK: - Outputs that do not run
+
+    /// Called for a tap that got no IO callbacks. When its output delivers no IO cycles to
+    /// an independent client either, the device is the fault: it is marked as stalled, which
+    /// takes it out of the device list, and the normal disconnect path moves the default and
+    /// every tap to the next device in the priority list. Returns true in that case.
+    ///
+    /// Seen on a TV over HDMI: macOS reported each start as successful and never delivered
+    /// a cycle. Taps were rebuilt every 25 s for hours, apps stayed muted, and every app
+    /// that started sound waited 10 s in Core Audio.
+    private func leaveOutputIfStalled(tapOf pid: pid_t) async -> Bool {
+        guard let tap = taps[pid], tap.currentDeviceUIDs.count == 1,
+              let uid = tap.currentDeviceUID,
+              let device = deviceMonitor.device(for: uid) else { return false }
+
+        // Another tap that renders on this output proves the device runs.
+        let anotherTapRenders = taps.contains { otherPID, other in
+            otherPID != pid && !other.isSuspended && other.currentDeviceUID == uid
+                && other.hasRecentAudioCallback(within: 3.0)
+        }
+        guard !anotherTapRenders else { return false }
+
+        // Without another output there is nowhere to go.
+        guard outputDevices.contains(where: { $0.uid != uid }) else { return false }
+
+        guard await probeOutputClock(device.id) == .silent else { return false }
+        // The probe took a moment: the device may have gone or been judged meanwhile.
+        guard deviceMonitor.device(for: uid) != nil else { return true }
+
+        logger.error("Output \(device.name) (\(uid, privacy: .public)) accepts IO but delivers no audio cycles, treating it as disconnected")
+        stalledOutputNames[uid] = device.name
+        deviceMonitor.setOutputStalled(uid, true)
+        startStallRecovery()
+        return true
+    }
+
+    /// Probes stalled outputs every `stallRecheckInterval` and brings one back as soon as it
+    /// runs: it rejoins the device list and the priority order decides, as after a reconnect.
+    /// Ends when no stalled output is left, also when the device has left Core Audio.
+    private func startStallRecovery() {
+        guard stallRecoveryTask == nil else { return }
+        stallRecoveryTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: self?.stallRecheckInterval ?? .seconds(30))
+                guard !Task.isCancelled, let self else { return }
+
+                for uid in self.deviceMonitor.stalledOutputUIDs {
+                    guard let device = self.deviceMonitor.stalledOutput(for: uid) else { continue }
+                    if await self.probeOutputClock(device.id) == .running {
+                        self.logger.notice("Output \(device.name) (\(uid, privacy: .public)) delivers audio again")
+                        self.deviceMonitor.setOutputStalled(uid, false)
+                    }
+                }
+
+                let stillStalled = self.deviceMonitor.stalledOutputUIDs
+                self.stalledOutputNames = self.stalledOutputNames.filter { stillStalled.contains($0.key) }
+                if stillStalled.isEmpty {
+                    self.stallRecoveryTask = nil
+                    return
+                }
+            }
+        }
+    }
+
     private func recreateTap(for pid: pid_t) async {
         guard let oldTap = taps[pid] else { return }
 

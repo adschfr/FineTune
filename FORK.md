@@ -52,6 +52,14 @@ about half a day. The files hold app and device names, so remove those before sh
   oenderg in [adschfr/FineTune#1](https://github.com/adschfr/FineTune/pull/1). The fork keeps the
   crossfade for audible apps that leave a Bluetooth output, which that pull request replaced with a
   hard switch.
+- **An output that accepts IO and delivers none counts as disconnected.** Seen on an HDMI output
+  after its display came up: every start succeeded, no cycle arrived, Core Audio gave up after 10 s
+  with `'stop'`, and the health monitor rebuilt taps on it without end. Before rebuilding a tap that
+  gets no callbacks, the engine now runs a few cycles of silence on the device itself
+  (`OutputClockProbe`). A device that stays silent is taken out of the device list, so the
+  disconnect path moves the default and all taps along the priority list. It is probed every 30 s
+  and returns when it runs. Not done when another tap renders on that output or no other output
+  exists.
 - **Mac can sleep while nothing plays** (#465). Suspended taps do not hold the output device running.
 - **New helper processes are covered** (#248, #373). When an app starts another audio process
   (a new browser tab, `afplay` in a terminal, Spotify video), the existing tap is updated in place.

@@ -142,6 +142,25 @@ final class MockAudioDeviceMonitor: AudioDeviceProviding {
     var absentDisplayOutputUIDs: Set<String> = []
     func isOutputOfAbsentDisplay(_ uid: String) -> Bool { absentDisplayOutputUIDs.contains(uid) }
 
+    /// Stalled outputs leave and rejoin the list through the callbacks, like the real monitor.
+    private(set) var stalledOutputUIDs: Set<String> = []
+    private var stalledOutputsByUID: [String: AudioDevice] = [:]
+
+    func setOutputStalled(_ uid: String, _ stalled: Bool) {
+        if stalled, let device = devicesByUID[uid] {
+            stalledOutputUIDs.insert(uid)
+            stalledOutputsByUID[uid] = device
+            removeOutputDevice(uid: uid)
+            onDeviceDisconnected?(uid, device.name)
+        } else if !stalled, let device = stalledOutputsByUID.removeValue(forKey: uid) {
+            stalledOutputUIDs.remove(uid)
+            addOutputDevice(device)
+            onDeviceConnected?(uid, device.name)
+        }
+    }
+
+    func stalledOutput(for uid: String) -> AudioDevice? { stalledOutputsByUID[uid] }
+
     func start() {}
     func stop() {}
 }

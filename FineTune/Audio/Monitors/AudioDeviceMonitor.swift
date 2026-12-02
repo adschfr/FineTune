@@ -96,6 +96,11 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
     /// Display outputs that are in Core Audio but left out of `outputDevices` right now.
     @ObservationIgnored private(set) var absentDisplayOutputUIDs: Set<String> = []
 
+    /// Outputs left out of `outputDevices` because they accept IO and deliver none. The
+    /// engine sets and clears them; a device that leaves Core Audio drops out by itself.
+    @ObservationIgnored private(set) var stalledOutputUIDs: Set<String> = []
+    @ObservationIgnored private var stalledOutputsByUID: [String: AudioDevice] = [:]
+
     @ObservationIgnored private var displayGate = DisplayOutputGate(
         seenOnline: Set(UserDefaults.standard.stringArray(forKey: AudioDeviceMonitor.seenDisplayOutputsKey) ?? [])
     )
@@ -263,6 +268,17 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
                 outputDeviceList.removeAll { absentUIDs.contains($0.uid) }
             }
 
+            // So does an output that does not run. One that left Core Audio is forgotten:
+            // when it comes back it gets a fresh start.
+            if !stalledOutputUIDs.isEmpty {
+                let stalled = outputDeviceList.filter { stalledOutputUIDs.contains($0.uid) }
+                stalledOutputsByUID = Dictionary(stalled.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
+                stalledOutputUIDs = Set(stalledOutputsByUID.keys)
+                outputDeviceList.removeAll { stalledOutputUIDs.contains($0.uid) }
+            } else {
+                stalledOutputsByUID = [:]
+            }
+
             // Update output devices
             outputDevices = outputDeviceList.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             knownDeviceUIDs = Set(outputDeviceList.map(\.uid))
@@ -283,6 +299,22 @@ final class AudioDeviceMonitor: AudioDeviceProviding {
         } catch {
             logger.error("Failed to refresh device list: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: - Outputs that do not run
+
+    func setOutputStalled(_ uid: String, _ stalled: Bool) {
+        guard stalled != stalledOutputUIDs.contains(uid) else { return }
+        if stalled {
+            stalledOutputUIDs.insert(uid)
+        } else {
+            stalledOutputUIDs.remove(uid)
+        }
+        handleDeviceListChanged()
+    }
+
+    func stalledOutput(for uid: String) -> AudioDevice? {
+        stalledOutputsByUID[uid]
     }
 
     // MARK: - Outputs of switched-off displays

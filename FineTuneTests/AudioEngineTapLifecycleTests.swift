@@ -25,6 +25,20 @@ private final class RunningProcesses {
     var ids: Set<AudioObjectID> = []
 }
 
+/// Stands in for `OutputClockProbe`: answers from `results` in order, then repeats the last.
+@MainActor
+private final class ProbeStub {
+    var results: [OutputClockResult] = [.unavailable]
+    private(set) var probedDevices: [AudioDeviceID] = []
+    var onProbe: (() -> Void)?
+
+    func probe(_ deviceID: AudioDeviceID) -> OutputClockResult {
+        probedDevices.append(deviceID)
+        onProbe?()
+        return results.count > 1 ? results.removeFirst() : (results.first ?? .unavailable)
+    }
+}
+
 @MainActor
 private struct Fixture {
     let engine: AudioEngine
@@ -35,6 +49,7 @@ private struct Fixture {
     let taps: FakeTapFactory
     let clock: TestClock
     let running: RunningProcesses
+    let probe: ProbeStub
     let tvUID: String
     let speakersUID: String
 
@@ -49,7 +64,8 @@ private struct Fixture {
 private func makeFixture(
     staleCleanupDebounce: Duration = .milliseconds(350),
     staleTapGracePeriod: Duration = .seconds(30),
-    healthCheckInterval: Duration = .seconds(2)
+    healthCheckInterval: Duration = .seconds(2),
+    stallRecheckInterval: Duration = .seconds(30)
 ) -> Fixture {
     let settings = SettingsManager(directory: FileManager.default.temporaryDirectory
         .appendingPathComponent("FineTuneTests-\(UUID().uuidString)"))
@@ -73,6 +89,7 @@ private func makeFixture(
     let taps = FakeTapFactory()
     let clock = TestClock()
     let running = RunningProcesses()
+    let probe = ProbeStub()
 
     let engine = AudioEngine(
         permission: permission,
@@ -88,11 +105,13 @@ private func makeFixture(
         staleCleanupDebounce: staleCleanupDebounce,
         staleTapGracePeriod: staleTapGracePeriod,
         healthCheckInterval: healthCheckInterval,
+        probeOutputClock: { probe.probe($0) },
+        stallRecheckInterval: stallRecheckInterval,
         startMonitorsAutomatically: false
     )
     return Fixture(engine: engine, settings: settings, deviceMonitor: deviceMonitor, deviceVolume: deviceVolume,
                    processMonitor: processMonitor, taps: taps,
-                   clock: clock, running: running, tvUID: tv.uid, speakersUID: speakers.uid)
+                   clock: clock, running: running, probe: probe, tvUID: tv.uid, speakersUID: speakers.uid)
 }
 
 private let playerPID: pid_t = 6001
@@ -593,6 +612,104 @@ struct AudioEngineTapLifecycleTests {
         let newTap = try #require(fix.taps.last)
         #expect(newTap.currentDeviceUIDs == [fix.tvUID])
         #expect(approx(newTap.volumeAtActivate, 0.25))
+    }
+
+    // MARK: Outputs that accept IO and deliver none
+
+    /// A playing tap on the TV that gets no callbacks, with the health monitor running.
+    private func startDeadTap(_ fix: Fixture) throws -> FakeTapController {
+        let tap = try startPlaying(fix)
+        tap.healthCheckEligible = true
+        tap.hasRecentCallback = false
+        // Once the tap has left the TV it renders, so the monitor has nothing more to do.
+        fix.probe.onProbe = { [weak tap] in tap?.hasRecentCallback = true }
+        fix.engine.startHealthMonitoring()
+        return tap
+    }
+
+    @Test("An output that delivers no IO cycles is left for the next device instead of rebuilding the tap")
+    func stalledOutputIsLeft() async throws {
+        let fix = makeFixture(healthCheckInterval: .milliseconds(10))
+        fix.probe.results = [.silent]
+        let tap = try startDeadTap(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(fix.probe.probedDevices.first == AudioDeviceID(42))
+        #expect(fix.engine.stalledOutputNames == [fix.tvUID: "LG TV"])
+        #expect(fix.deviceMonitor.device(for: fix.tvUID) == nil)
+        #expect(fix.engine.outputDevices.map(\.uid) == [fix.speakersUID])
+        // The tap moved; it was not thrown away and rebuilt on the dead output.
+        #expect(fix.taps.created.count == 1)
+        #expect(!tap.isInvalidated)
+    }
+
+    @Test("A tap without callbacks on an output that runs is rebuilt as before", arguments: [OutputClockResult.running, .unavailable])
+    func healthyOutputKeepsRecreating(result: OutputClockResult) async throws {
+        let fix = makeFixture(healthCheckInterval: .milliseconds(10))
+        fix.probe.results = [result]
+        let tap = try startDeadTap(fix)
+
+        #expect(await waitUntil { fix.taps.created.count == 2 && tap.isInvalidated })
+        #expect(fix.engine.stalledOutputNames.isEmpty)
+        #expect(fix.deviceMonitor.device(for: fix.tvUID) != nil)
+        #expect(try #require(fix.taps.last).currentDeviceUIDs == [fix.tvUID])
+    }
+
+    @Test("Another tap that renders on the output proves the device runs, without a probe")
+    func renderingNeighbourSkipsProbe() async throws {
+        let fix = makeFixture(healthCheckInterval: .milliseconds(10))
+        fix.probe.results = [.silent]
+        let (_, playerTap, _, otherTap) = try startTwoApps(fix)
+        otherTap.healthCheckEligible = true
+        otherTap.hasRecentCallback = true
+        playerTap.healthCheckEligible = true
+        playerTap.hasRecentCallback = false
+        fix.engine.startHealthMonitoring()
+
+        #expect(await waitUntil { playerTap.isInvalidated })
+        #expect(fix.probe.probedDevices.isEmpty)
+        #expect(fix.engine.stalledOutputNames.isEmpty)
+    }
+
+    @Test("The only output is never given up")
+    func onlyOutputIsKept() async throws {
+        let fix = makeFixture(healthCheckInterval: .milliseconds(10))
+        fix.probe.results = [.silent]
+        fix.deviceMonitor.removeOutputDevice(uid: fix.speakersUID)
+        let tap = try startDeadTap(fix)
+
+        #expect(await waitUntil { tap.isInvalidated })
+        #expect(fix.probe.probedDevices.isEmpty)
+        #expect(fix.engine.stalledOutputNames.isEmpty)
+        #expect(fix.deviceMonitor.device(for: fix.tvUID) != nil)
+    }
+
+    @Test("A stalled output returns to the device list once it runs again")
+    func stalledOutputReturns() async throws {
+        let fix = makeFixture(healthCheckInterval: .milliseconds(10), stallRecheckInterval: .milliseconds(20))
+        // Dead when the tap fails and at the first recheck, running at the second.
+        fix.probe.results = [.silent, .silent, .running]
+        let tap = try startDeadTap(fix)
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        #expect(fix.engine.stalledOutputNames.count == 1)
+
+        #expect(await waitUntil { fix.deviceMonitor.device(for: fix.tvUID) != nil })
+        #expect(await waitUntil { fix.engine.stalledOutputNames.isEmpty })
+        #expect(fix.probe.probedDevices.count == 3)
+        #expect(fix.deviceMonitor.stalledOutputUIDs.isEmpty)
+    }
+
+    @Test("Only \"not running\" from a start counts as a silent output")
+    func probeStartErrors() {
+        #expect(OutputClockProbe.result(forStartError: 0x73746F70) == .silent)        // 'stop'
+        #expect(OutputClockProbe.result(forStartError: 0x21646576) == .unavailable)   // '!dev'
+        #expect(OutputClockProbe.result(forStartError: -1) == .unavailable)
+    }
+
+    @Test("The notice names the outputs")
+    func stalledNoticeTitle() {
+        #expect(StalledOutputNotice.title(for: ["LG TV"]) == "LG TV Is Not Playing Sound")
+        #expect(StalledOutputNotice.title(for: ["Studio Display", "LG TV"]).hasSuffix("Are Not Playing Sound"))
     }
 
     @Test("A muted app's tap is not recreated for missing callbacks")
