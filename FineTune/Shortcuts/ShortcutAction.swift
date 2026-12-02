@@ -11,6 +11,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case targetAppVolumeUp = "frontmostAppVolumeUp"
     case targetAppVolumeDown = "frontmostAppVolumeDown"
     case targetAppMuteToggle = "frontmostAppMuteToggle"
+    case switchAudioDevice
 
     var displayName: String {
         switch self {
@@ -18,6 +19,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .targetAppVolumeUp: "App Volume Up"
         case .targetAppVolumeDown: "App Volume Down"
         case .targetAppMuteToggle: "App Mute"
+        case .switchAudioDevice: "Switch Audio Device"
         }
     }
 
@@ -27,7 +29,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     var supportsRepeat: Bool {
         switch self {
         case .targetAppVolumeUp, .targetAppVolumeDown: true
-        case .togglePopup, .targetAppMuteToggle: false
+        // The switcher moves on with each press of its own; a held key must not race through it.
+        case .togglePopup, .targetAppMuteToggle, .switchAudioDevice: false
         }
     }
 }

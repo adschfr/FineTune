@@ -127,6 +127,7 @@ struct ShortcutsTab: View {
         case .targetAppVolumeUp: "Raise volume for the app playing audio"
         case .targetAppVolumeDown: "Lower volume for the app playing audio"
         case .targetAppMuteToggle: "Mute or unmute the app playing audio"
+        case .switchAudioDevice: "Pick the output and input at the pointer. Hold the modifier keys, press again to move on, let go to switch"
         }
     }
 }

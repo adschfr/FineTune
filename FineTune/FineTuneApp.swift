@@ -244,13 +244,45 @@ struct FineTuneApp: App {
             ownBundleID: Bundle.main.bundleIdentifier ?? "com.finetuneapp.FineTune"
         )
         resolver.start()
+        // The switcher lists what the popup lists: devices in priority order, hidden ones
+        // left out unless they are in use.
+        let deviceSwitcher = DeviceSwitcherController(source: .init(
+            outputs: { [weak engine] in
+                guard let engine else { return [] }
+                let current = engine.deviceVolumeMonitor.defaultDeviceUID
+                let all = engine.prioritySortedOutputDevices
+                let shown = all.filter { $0.uid == current || !settings.isOutputDeviceHidden($0.uid) }
+                return shown.isEmpty ? all : shown
+            },
+            inputs: { [weak engine] in
+                guard let engine else { return [] }
+                let current = engine.deviceVolumeMonitor.defaultInputDeviceUID
+                let all = engine.prioritySortedInputDevices
+                let shown = all.filter { $0.uid == current || !settings.isInputDeviceHidden($0.uid) }
+                return shown.isEmpty ? all : shown
+            },
+            currentOutputUID: { [weak engine] in engine?.deviceVolumeMonitor.defaultDeviceUID },
+            currentInputUID: { [weak engine] in engine?.deviceVolumeMonitor.defaultInputDeviceUID },
+            isInputEnabled: { [weak engine] in engine?.isInputAllowedByBluetoothGuard($0) ?? false },
+            icon: { device in
+                DeviceIconResolver.displayIcon(
+                    overrideSymbol: settings.getDeviceIconOverride(for: device.uid),
+                    automatic: device.icon,
+                    deviceName: device.name
+                )
+            },
+            setOutput: { [weak engine] in _ = engine?.setDefaultOutputDevice($0.id) },
+            setInput: { [weak engine] in engine?.setLockedInputDevice($0) }
+        ))
         let registry = ShortcutsRegistry(
             settings: settings,
             popupController: popupController,
             resolver: resolver,
             audioEngine: engine,
-            hud: hud
+            hud: hud,
+            deviceSwitcher: deviceSwitcher
         )
+        deviceSwitcher.shortcutModifiers = { [weak registry] in registry?.modifiers(for: .switchAudioDevice) ?? [] }
         _menuBarPopupController = State(initialValue: popupController)
         _shortcutsRegistry = State(initialValue: registry)
         _resolver = State(initialValue: resolver)

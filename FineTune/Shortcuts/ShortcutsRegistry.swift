@@ -52,6 +52,7 @@ final class ShortcutsRegistry {
     private let resolver: any TargetAppResolving
     private let audioEngine: any AudioEngineDispatching
     private let hud: any PerAppHUDPresenting
+    private let deviceSwitcher: (any DeviceSwitcherPresenting)?
     private var didStart = false
 
     /// Software-emulated key-repeat timing. Carbon hot keys don't auto-repeat,
@@ -66,8 +67,10 @@ final class ShortcutsRegistry {
         popupController: any MenuBarPopupControlling,
         resolver: any TargetAppResolving,
         audioEngine: any AudioEngineDispatching,
-        hud: any PerAppHUDPresenting
+        hud: any PerAppHUDPresenting,
+        deviceSwitcher: (any DeviceSwitcherPresenting)? = nil
     ) {
+        self.deviceSwitcher = deviceSwitcher
         self.settings = settings
         self.popupController = popupController
         self.resolver = resolver
@@ -93,7 +96,14 @@ final class ShortcutsRegistry {
             adjustTargetVolume(direction: -1)
         case .targetAppMuteToggle:
             toggleTargetMute()
+        case .switchAudioDevice:
+            deviceSwitcher?.shortcutPressed()
         }
+    }
+
+    /// Modifier keys of the chord recorded for `action`, empty when none is set.
+    func modifiers(for action: ShortcutAction) -> NSEvent.ModifierFlags {
+        KeyboardShortcuts.getShortcut(for: name(for: action))?.modifiers ?? []
     }
 
     // MARK: - Per-app dispatch
@@ -237,6 +247,7 @@ final class ShortcutsRegistry {
         case .targetAppVolumeUp: "frontmost-app-volume-up"
         case .targetAppVolumeDown: "frontmost-app-volume-down"
         case .targetAppMuteToggle: "frontmost-app-mute-toggle"
+        case .switchAudioDevice: "switch-audio-device"
         }
     }
 }
