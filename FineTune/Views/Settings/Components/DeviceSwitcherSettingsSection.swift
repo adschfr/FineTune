@@ -58,7 +58,7 @@ struct DeviceSwitcherSettingsSection<Recorder: View>: View {
             SettingsRowDivider()
             SettingsRow(
                 "Show Microphones",
-                description: "Adds a second row for the input. Arrow down takes you there, and both rows switch together."
+                description: "Adds a second row for the microphone. Press arrow down to move into it. When you let go, the output and the microphone you picked are both applied."
             ) {
                 Toggle("", isOn: $settings.appSettings.deviceSwitcherShowsInputs)
                     .toggleStyle(.switch)
