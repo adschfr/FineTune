@@ -98,6 +98,36 @@ final class ShortcutsRegistry {
             toggleTargetMute()
         case .switchAudioDevice:
             deviceSwitcher?.shortcutPressed()
+        case .openSettings:
+            NotificationCenter.default.post(name: .fineTuneOpenSettingsRequested, object: nil)
+        }
+    }
+
+    /// The other action that already has `candidate`, if any. Two actions on one chord
+    /// would both fire, and the recorder of the second would show a shortcut that does
+    /// something else as well.
+    nonisolated static func conflict(
+        of candidate: ShortcutCodable,
+        for action: ShortcutAction,
+        in assigned: [String: ShortcutCodable]
+    ) -> ShortcutAction? {
+        ShortcutAction.allCases.first { $0 != action && assigned[$0.rawValue] == candidate }
+    }
+
+    /// Check for `KeyboardShortcuts.Recorder`: refuses a chord another FineTune action has,
+    /// and says which one. Chords of the system and of the menu bar are checked by the
+    /// recorder itself. Global shortcuts of other apps cannot be seen from here: macOS has
+    /// no way to ask for them.
+    func validation(for action: ShortcutAction) -> (KeyboardShortcuts.Shortcut) -> KeyboardShortcuts.ValidationResult {
+        { [weak self] shortcut in
+            MainActor.assumeIsolated {
+                guard let self, let other = Self.conflict(
+                    of: ShortcutCodable.from(shortcut),
+                    for: action,
+                    in: self.settings.appSettings.customShortcuts
+                ) else { return .allow }
+                return .disallow(reason: "“\(other.displayName)” already uses this shortcut. Clear it there first, or pick another one.")
+            }
         }
     }
 
@@ -248,6 +278,7 @@ final class ShortcutsRegistry {
         case .targetAppVolumeDown: "frontmost-app-volume-down"
         case .targetAppMuteToggle: "frontmost-app-mute-toggle"
         case .switchAudioDevice: "switch-audio-device"
+        case .openSettings: "open-settings"
         }
     }
 }

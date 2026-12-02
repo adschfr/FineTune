@@ -152,6 +152,9 @@ struct MenuBarPopupView: View {
         .darkGlassBackground()
         .preferredColorScheme(audioEngine.settingsManager.appSettings.appearance.swiftUIColorScheme)
         .environment(\.appearancePreference, audioEngine.settingsManager.appSettings.appearance)
+        .onReceive(NotificationCenter.default.publisher(for: .fineTuneOpenSettingsRequested)) { _ in
+            openSettingsWindow()
+        }
         .onAppear {
             updateSortedDevices()
             updateSortedInputDevices()

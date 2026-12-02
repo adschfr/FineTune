@@ -399,3 +399,36 @@ struct DeviceSwitcherOptionsTests {
         #expect(entries.map(\.isConnected) == [true, true, false, false])
     }
 }
+
+// MARK: - Shortcuts that collide
+
+struct ShortcutConflictTests {
+    private let chord = ShortcutCodable(keyCode: 42, modifiers: 256)
+    private let other = ShortcutCodable(keyCode: 42, modifiers: 2048)
+
+    @Test("A chord another action already has is reported with that action")
+    func conflict() {
+        let assigned = [ShortcutAction.togglePopup.rawValue: chord]
+        #expect(ShortcutsRegistry.conflict(of: chord, for: .switchAudioDevice, in: assigned) == .togglePopup)
+    }
+
+    @Test("Recording the same chord again for the same action is no conflict")
+    func sameAction() {
+        let assigned = [ShortcutAction.togglePopup.rawValue: chord]
+        #expect(ShortcutsRegistry.conflict(of: chord, for: .togglePopup, in: assigned) == nil)
+    }
+
+    @Test("The same key with other modifier keys is a different chord")
+    func differentModifiers() {
+        let assigned = [ShortcutAction.togglePopup.rawValue: chord]
+        #expect(ShortcutsRegistry.conflict(of: other, for: .openSettings, in: assigned) == nil)
+        #expect(ShortcutsRegistry.conflict(of: chord, for: .openSettings, in: [:]) == nil)
+    }
+
+    @Test("Every action has a name and an identifier of its own")
+    func actionsAreDistinct() {
+        #expect(Set(ShortcutAction.allCases.map(\.rawValue)).count == ShortcutAction.allCases.count)
+        #expect(Set(ShortcutAction.allCases.map(\.displayName)).count == ShortcutAction.allCases.count)
+        #expect(ShortcutAction.allCases.contains(.openSettings))
+    }
+}

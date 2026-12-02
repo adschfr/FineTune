@@ -12,6 +12,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
     case targetAppVolumeDown = "frontmostAppVolumeDown"
     case targetAppMuteToggle = "frontmostAppMuteToggle"
     case switchAudioDevice
+    case openSettings
 
     var displayName: String {
         switch self {
@@ -20,6 +21,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .targetAppVolumeDown: "App Volume Down"
         case .targetAppMuteToggle: "App Mute"
         case .switchAudioDevice: "Switch Audio Device"
+        case .openSettings: "Open FineTune Settings"
         }
     }
 
@@ -30,7 +32,13 @@ enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         switch self {
         case .targetAppVolumeUp, .targetAppVolumeDown: true
         // The switcher moves on with each press of its own; a held key must not race through it.
-        case .togglePopup, .targetAppMuteToggle, .switchAudioDevice: false
+        case .togglePopup, .targetAppMuteToggle, .switchAudioDevice, .openSettings: false
         }
     }
+}
+
+extension Notification.Name {
+    /// Posted by the "Open FineTune Settings" shortcut. The popup view listens, because
+    /// only a view can open the Settings scene.
+    static let fineTuneOpenSettingsRequested = Notification.Name("FineTuneOpenSettingsRequested")
 }

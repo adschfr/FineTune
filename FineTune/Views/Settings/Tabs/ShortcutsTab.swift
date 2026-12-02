@@ -42,6 +42,7 @@ struct ShortcutsTab: View {
                 for: shortcutsRegistry.name(for: .switchAudioDevice),
                 onChange: shortcutsRegistry.recordCallback(for: .switchAudioDevice)
             )
+            .shortcutValidation(shortcutsRegistry.validation(for: .switchAudioDevice))
         }
     }
 
@@ -136,6 +137,7 @@ struct ShortcutsTab: View {
                         for: shortcutsRegistry.name(for: action),
                         onChange: shortcutsRegistry.recordCallback(for: action)
                     )
+                    .shortcutValidation(shortcutsRegistry.validation(for: action))
                 }
             }
         }
@@ -148,6 +150,7 @@ struct ShortcutsTab: View {
         case .targetAppVolumeDown: "Lower volume for the app playing audio"
         case .targetAppMuteToggle: "Mute or unmute the app playing audio"
         case .switchAudioDevice: "Pick the output and input at the pointer. Hold the modifier keys, press again to move on, let go to switch"
+        case .openSettings: "Open this window from anywhere"
         }
     }
 }
