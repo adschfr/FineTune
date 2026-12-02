@@ -62,6 +62,11 @@ about half a day. The files hold app and device names, so remove those before sh
   disconnect path moves the default and all taps along the priority list. It is probed every 30 s
   and returns when it runs. Not done when another tap renders on that output or no other output
   exists.
+- **The menu bar pop-up code is part of the tree.** FluidMenuBarExtra, the package behind the pop-up,
+  is no longer maintained (original archived, the variant in use unchanged since 2023). Its sources
+  are now in `FineTune/Vendor/FluidMenuBarExtra` (MIT, license and notes there). The placement is
+  plain geometry with tests, and a status item frame that has not settled after launch is no longer
+  used as the anchor, which is what put the pop-up at the bottom left on some setups (#387).
 - **Mac can sleep while nothing plays** (#465). Suspended taps do not hold the output device running.
 - **New helper processes are covered** (#248, #373). When an app starts another audio process
   (a new browser tab, `afplay` in a terminal, Spotify video), the existing tap is updated in place.

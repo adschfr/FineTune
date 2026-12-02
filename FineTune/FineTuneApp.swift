@@ -1,7 +1,6 @@
 // FineTune/FineTuneApp.swift
 import SwiftUI
 import UserNotifications
-import FluidMenuBarExtra
 import AppKit
 import os
 
