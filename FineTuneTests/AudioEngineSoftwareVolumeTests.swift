@@ -345,23 +345,68 @@ struct AudioEngineSoftwareVolumeTests {
         #expect(approx(tap.switchDestinationVolumes.first ?? nil, 0.2))
     }
 
-    @Test("A call app pinned to the speakers while the TV is the default output stays tapped")
-    func callOnSpeakersWithTVDefaultStaysTapped() throws {
-        // Without its tap the process plays to the default output, here the TV, at full scale.
-        withKnownIssue("Passthrough checks the tap's target, not the default output an untapped process plays to") {
-            let fix = makeFixture(tvVolume: 0.25)
-            let idle = makeApp()
-            let processMonitor = try #require(fix.engine.processMonitor as? StubProcessMonitor)
-            processMonitor.activeApps = [idle]
-            fix.engine.setDevice(for: idle, deviceUID: fix.speakers.uid)
-            let tap = try #require(fix.taps.last)
+    // Call apps and outputs without their own volume control
+    //
+    // An untapped app plays to the system default or to the device chosen in its own speaker
+    // menu, not to where FineTune would route it. So a call app is only left untapped while
+    // no software-volume output is connected at all.
 
-            let onCall = makeApp(isRunningInput: true)
-            processMonitor.activeApps = [onCall]
-            processMonitor.onAppsChanged?([onCall])
+    @Test("A call app routed to the speakers stays tapped while the TV is connected")
+    func callStaysTappedWhileTVIsConnected() throws {
+        let fix = makeFixture(tvVolume: 0.25)
+        let idle = makeApp()
+        let processMonitor = try #require(fix.engine.processMonitor as? StubProcessMonitor)
+        processMonitor.activeApps = [idle]
+        fix.engine.setDevice(for: idle, deviceUID: fix.speakers.uid)
+        let tap = try #require(fix.taps.last)
 
-            #expect(!tap.isInvalidated)
-        }
+        let onCall = makeApp(isRunningInput: true)
+        processMonitor.activeApps = [onCall]
+        processMonitor.onAppsChanged?([onCall])
+
+        #expect(!tap.isInvalidated)
+    }
+
+    @Test("With hardware-volume outputs only, a call app is left untapped")
+    func callIsUntappedWithoutSoftwareOutput() throws {
+        let fix = makeFixture(tvTier: .hardware)
+        let processMonitor = try #require(fix.engine.processMonitor as? StubProcessMonitor)
+        let idle = makeApp()
+        processMonitor.activeApps = [idle]
+        fix.engine.setDevice(for: idle, deviceUID: fix.speakers.uid)
+        let tap = try #require(fix.taps.last)
+
+        let onCall = makeApp(isRunningInput: true)
+        processMonitor.activeApps = [onCall]
+        processMonitor.onAppsChanged?([onCall])
+
+        #expect(tap.isInvalidated)
+    }
+
+    @Test("A TV that connects during a call brings the call app under FineTune's volume, and unplugging it lets go again")
+    func tvComingAndGoingDuringCall() throws {
+        let fix = makeFixture(tvVolume: 0.25)
+        let processMonitor = try #require(fix.engine.processMonitor as? StubProcessMonitor)
+        // The call begins with the speakers only.
+        fix.deviceMonitor.removeOutputDevice(uid: fix.tv.uid)
+        fix.deviceVolume.defaultDeviceID = fix.speakers.id
+        fix.deviceVolume.defaultDeviceUID = fix.speakers.uid
+        let onCall = makeApp(isRunningInput: true)
+        processMonitor.activeApps = [onCall]
+        processMonitor.onAppsChanged?([onCall])
+        // Asking for a tap changes nothing: the call is left alone.
+        fix.engine.setDevice(for: onCall, deviceUID: nil)
+        #expect(fix.taps.created.isEmpty)
+
+        fix.deviceMonitor.addOutputDevice(fix.tv)
+        fix.deviceMonitor.onDeviceConnected?(fix.tv.uid, fix.tv.name)
+        fix.engine.setDevice(for: onCall, deviceUID: nil)
+        let tap = try #require(fix.taps.last)
+        #expect(!tap.isInvalidated)
+
+        fix.deviceMonitor.removeOutputDevice(uid: fix.tv.uid)
+        fix.deviceMonitor.onDeviceDisconnected?(fix.tv.uid, fix.tv.name)
+        #expect(tap.isInvalidated)
     }
 
     // Stream tap vs. process-wide tap for apps that follow the default output

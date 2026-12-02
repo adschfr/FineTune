@@ -81,8 +81,10 @@ about half a day. The files hold app and device names, so remove those before sh
 - **No full volume on a software-volume display after it powers back on** (#375).
 - **Other macOS users keep their sound** while FineTune runs in one session (#418).
 - **System Settings panes are not listed as apps** (#427).
-- Call passthrough (#413) is not applied on outputs without hardware volume, where an untapped call
-  would play at full scale.
+- Call passthrough (#413) is not applied while an output without hardware volume is connected. An
+  untapped app plays to the system default or to the device picked in its own speaker menu, not to
+  where FineTune would route it, so the routing says nothing about where a call ends up. Before, a
+  call could play on such an output at full scale.
 
 ## Parked: catch-all tap
 

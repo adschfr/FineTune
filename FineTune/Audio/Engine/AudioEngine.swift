@@ -501,12 +501,16 @@ final class AudioEngine {
         deviceMonitor.onDeviceDisconnected = { [weak self] deviceUID, deviceName in
             guard let self else { return }
             self.handleDeviceDisconnected(deviceUID, name: deviceName)
+            // The last software-volume output may have left: a call can go untapped again.
+            self.reconcileCallPassthrough()
             if self.startsSystemMonitors { self.bluetoothDeviceMonitor.refresh() }
         }
 
         deviceMonitor.onDeviceConnected = { [weak self] deviceUID, deviceName in
             guard let self else { return }
             self.handleDeviceConnected(deviceUID, name: deviceName)
+            // A software-volume output may have arrived: a call in progress needs its tap back.
+            self.reconcileCallPassthrough()
             if self.startsSystemMonitors { self.bluetoothDeviceMonitor.notifyDeviceAppearedInCoreAudio() }
         }
 
@@ -623,21 +627,25 @@ final class AudioEngine {
     /// a bundle-ID exclusion list, `isRunningInput` detects any current or
     /// future call app with no list to maintain.
     ///
-    /// Not applied when the app plays to a software-volume device (e.g. HDMI/DisplayPort
-    /// without DDC): there FineTune's tap *is* the device volume, and an untapped call
-    /// would play at full scale regardless of the volume setting.
+    /// Not applied while a software-volume output (e.g. HDMI/DisplayPort without DDC) is
+    /// connected: there FineTune's tap *is* the device volume, and an untapped call would
+    /// play at full scale regardless of the volume setting.
     private func isCallPassthrough(_ app: AudioApp) -> Bool {
         settingsManager.appSettings.callPassthroughEnabled && app.isRunningInput
-            && !isRoutedToSoftwareVolumeDevice(app)
+            && !softwareVolumeOutputIsConnected
     }
 
-    private func isRoutedToSoftwareVolumeDevice(_ app: AudioApp) -> Bool {
-        let deviceUIDs = taps[app.id]?.currentDeviceUIDs
-            ?? [appDeviceRouting[app.id] ?? deviceVolumeMonitor.defaultDeviceUID].compactMap { $0 }
-        return deviceUIDs.contains { uid in
-            guard let device = deviceMonitor.device(for: uid) else { return false }
-            return outputVolumeBackend(for: device.id) == .software
-        }
+    /// Whether an untapped app could play to an output without its own volume control.
+    ///
+    /// This asks about every connected output, not about the one FineTune would route the
+    /// app to. An untapped app is out of FineTune's hands: it plays to the system default
+    /// or to the device chosen in its own speaker menu, as call apps offer, and it can change
+    /// that at any moment. Looking at FineTune's routing let a call play on a TV at full
+    /// scale, with the volume keys doing nothing, whenever the routing named a device with
+    /// hardware volume: the app set to the TV with the Mac's default on the speakers, or the
+    /// default moved to the TV after the call began.
+    private var softwareVolumeOutputIsConnected: Bool {
+        deviceMonitor.outputDevices.contains { outputVolumeBackend(for: $0.id) == .software }
     }
 
     /// Releases live taps for apps that started capturing input, mirroring the
