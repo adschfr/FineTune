@@ -28,6 +28,8 @@ nonisolated struct AppSettings: Codable, Equatable {
     var menuBarIconStyle: MenuBarIconStyle = .default
     var menuBarLevelSource: MenuBarLevelSource = .output  // What the Speaker icon style shows
     var scrollOnMenuBarIconEnabled: Bool = false  // Scrolling over the menu bar icon changes the default output's volume; opt-in
+    var scrollOnMenuBarIconLimitsRise: Bool = true  // Scrolling raises the volume no faster than the held volume key
+    var scrollOnMenuBarIconReversed: Bool = false  // Scrolling down raises the volume instead of scrolling up
 
     // Audio
     var defaultNewAppVolume: Float = 1.0      // 100% (unity gain)
@@ -92,6 +94,8 @@ nonisolated struct AppSettings: Codable, Equatable {
         menuBarIconStyle = try c.decodeIfPresent(MenuBarIconStyle.self, forKey: .menuBarIconStyle) ?? .default
         menuBarLevelSource = try c.decodeIfPresent(MenuBarLevelSource.self, forKey: .menuBarLevelSource) ?? .output
         scrollOnMenuBarIconEnabled = try c.decodeIfPresent(Bool.self, forKey: .scrollOnMenuBarIconEnabled) ?? false
+        scrollOnMenuBarIconLimitsRise = try c.decodeIfPresent(Bool.self, forKey: .scrollOnMenuBarIconLimitsRise) ?? true
+        scrollOnMenuBarIconReversed = try c.decodeIfPresent(Bool.self, forKey: .scrollOnMenuBarIconReversed) ?? false
         defaultNewAppVolume = try c.decodeIfPresent(Float.self, forKey: .defaultNewAppVolume) ?? 1.0
         bluetoothInputProtection = try c.decodeIfPresent(Bool.self, forKey: .bluetoothInputProtection) ?? false
         lockInputDevice = try c.decodeIfPresent(Bool.self, forKey: .lockInputDevice) ?? true

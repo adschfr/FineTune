@@ -266,13 +266,16 @@ final class MenuBarScrollVolumeController {
             deltaY: deltaY,
             hasPreciseDeltas: hasPreciseDeltas,
             hasGesturePhase: hasGesturePhase,
-            isDirectionInverted: isDirectionInverted,
+            // Reversing flips the same flag the device direction uses.
+            isDirectionInverted: isDirectionInverted != appSettings.scrollOnMenuBarIconReversed,
             isMomentumTail: isMomentumTail,
             wheelStep: appSettings.volumeHotkeyStep.sliderDelta
         ) else { return true }
 
         let current = max(0, min(1, reading.sliderFraction))
-        let next = riseLimiter.limit(from: current, to: asked, step: appSettings.volumeHotkeyStep.sliderDelta, now: now)
+        // The limiter is fed either way, so switching the limit on mid-scroll starts from a known state.
+        let limited = riseLimiter.limit(from: current, to: asked, step: appSettings.volumeHotkeyStep.sliderDelta, now: now)
+        let next = appSettings.scrollOnMenuBarIconLimitsRise ? limited : asked
         // The scroll asked for more than the limit allows right now.
         guard next != current else { return true }
 

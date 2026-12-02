@@ -376,3 +376,65 @@ struct MenuBarScrollRiseLimitTests {
         #expect(final < 0.2 + VolumeRiseLimiter.burst + 0.02)
     }
 }
+
+// MARK: - Options under "Scroll to Change Volume"
+
+@MainActor
+struct MenuBarScrollOptionsTests {
+    private final class Recorder {
+        var written: [Double] = []
+    }
+
+    private func makeController(start: Double, configure: (SettingsManager) -> Void) -> (MenuBarScrollVolumeController, Recorder) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let settings = SettingsManager(directory: directory)
+        settings.appSettings.scrollOnMenuBarIconEnabled = true
+        configure(settings)
+        let recorder = Recorder()
+        let controller = MenuBarScrollVolumeController(
+            settings: settings,
+            popupVisibility: PopupVisibilityService(),
+            hud: SpyMediaKeyHUD(),
+            read: { .init(sliderFraction: recorder.written.last ?? start, deviceName: "Test Output") },
+            write: { recorder.written.append($0) }
+        )
+        return (controller, recorder)
+    }
+
+    @Test("The limit is on and the direction is not reversed by default, also without the keys")
+    func defaults() throws {
+        #expect(AppSettings().scrollOnMenuBarIconLimitsRise)
+        #expect(!AppSettings().scrollOnMenuBarIconReversed)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(decoded.scrollOnMenuBarIconLimitsRise)
+        #expect(!decoded.scrollOnMenuBarIconReversed)
+    }
+
+    @Test("With the limit off a fast swipe goes all the way")
+    func limitOff() throws {
+        let (controller, recorder) = makeController(start: 0.2) { $0.appSettings.scrollOnMenuBarIconLimitsRise = false }
+        controller.handleScroll(deltaY: 300, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false, now: 0)
+        #expect(recorder.written.last == 1.0)
+    }
+
+    @Test("Reversed, the same scroll lowers the volume instead of raising it")
+    func reversed() throws {
+        let (normal, normalRecorder) = makeController(start: 0.5) { _ in }
+        normal.handleScroll(deltaY: 10, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false, now: 0)
+        let (reversed, reversedRecorder) = makeController(start: 0.5) { $0.appSettings.scrollOnMenuBarIconReversed = true }
+        reversed.handleScroll(deltaY: 10, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false, now: 0)
+
+        let up = try #require(normalRecorder.written.last)
+        let down = try #require(reversedRecorder.written.last)
+        #expect(up > 0.5)
+        #expect(down < 0.5)
+        #expect(abs((up - 0.5) - (0.5 - down)) < 1e-9)
+    }
+
+    @Test("Reversing a device that already reports an inverted direction gives the plain direction again")
+    func reversedOnInvertedDevice() throws {
+        let (controller, recorder) = makeController(start: 0.5) { $0.appSettings.scrollOnMenuBarIconReversed = true }
+        controller.handleScroll(deltaY: 10, hasPreciseDeltas: true, isDirectionInverted: true, isMomentumTail: false, now: 0)
+        #expect(try #require(recorder.written.last) > 0.5)
+    }
+}

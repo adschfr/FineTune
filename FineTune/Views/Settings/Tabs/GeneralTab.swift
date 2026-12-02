@@ -91,15 +91,7 @@ struct GeneralTab: View {
                 .disabled(settings.appSettings.menuBarIconStyle != .speaker)
             }
             SettingsRowDivider()
-            SettingsRow(
-                "Scroll to Change Volume",
-                description: "Scroll over the menu bar icon to change the volume of the current output. The scroll has to start on the icon, and the volume rises no faster than with the volume keys."
-            ) {
-                Toggle("", isOn: $settings.appSettings.scrollOnMenuBarIconEnabled)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .labelsHidden()
-            }
+            ScrollVolumeSettingsRows(settings: settings)
             SettingsRowDivider()
             SettingsRow(
                 "Popup Size",
@@ -128,5 +120,47 @@ struct GeneralTab: View {
                 .controlSize(.small)
             }
         }
+    }
+}
+
+/// "Scroll to Change Volume" and the options that only matter while it is on.
+struct ScrollVolumeSettingsRows: View {
+    @Bindable var settings: SettingsManager
+
+    static let limitOnNote = "However hard you swipe, the volume rises no faster than with the volume key held down."
+    static let limitOffNote = "A fast swipe can now take the volume to full at once. Take care with headphones."
+
+    var body: some View {
+        SettingsRow(
+            "Scroll to Change Volume",
+            description: "Scroll over the menu bar icon to change the volume of the current output. The scroll has to start on the icon."
+        ) {
+            toggle($settings.appSettings.scrollOnMenuBarIconEnabled)
+        }
+        if settings.appSettings.scrollOnMenuBarIconEnabled {
+            SettingsRowDivider()
+            SettingsRow(
+                "Limit How Fast Volume Rises",
+                description: settings.appSettings.scrollOnMenuBarIconLimitsRise ? Self.limitOnNote : Self.limitOffNote
+            ) {
+                toggle($settings.appSettings.scrollOnMenuBarIconLimitsRise)
+            }
+            .padding(.leading, 16)
+            SettingsRowDivider()
+            SettingsRow(
+                "Reverse Scroll Direction",
+                description: "Scroll down to turn the volume up, instead of scrolling up."
+            ) {
+                toggle($settings.appSettings.scrollOnMenuBarIconReversed)
+            }
+            .padding(.leading, 16)
+        }
+    }
+
+    private func toggle(_ isOn: Binding<Bool>) -> some View {
+        Toggle("", isOn: isOn)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .labelsHidden()
     }
 }
