@@ -17,7 +17,7 @@ struct DeviceSwitcherSettingsSection<Recorder: View>: View {
     @ViewBuilder let recorder: () -> Recorder
 
     static var howItWorks: String {
-        "Opens a switcher for your outputs and microphones. Hold the modifier keys, press the key again to move on, and let go to switch. One quick press takes you back to the output you used before. The shortcut needs ⌘ or ⌃."
+        "Opens a switcher for your outputs and microphones. Hold the modifier keys, press the key again to move on, and let go to switch. One quick press takes you back to the output you used before."
     }
 
     static func positionNote(_ position: DeviceSwitcherPosition) -> String {

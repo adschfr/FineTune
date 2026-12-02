@@ -10,6 +10,7 @@ Most of this release comes from things that went wrong in daily use.
 
 - **No more loud burst when sound moves to a TV.** If your TV or monitor has no volume control of its own, FineTune is the only thing between you and full volume. When sound moved there while it was playing, it could hit at full level for a split second. Now every app is muted on all outputs at once and starts on the new one at that output's volume.
 - **A dead output no longer takes your sound down with it.** A TV can accept sound over HDMI and play none of it. FineTune used to keep trying for hours: every app stayed silent, and anything that made a sound hung for ten seconds. Now it checks the output itself, moves on to the next one in your priority list after about half a minute, and tells you so in the output list. It comes back on its own once the output works again.
+- **Recording a shortcut works on the first try again.** On macOS 26 and later the shortcut fields under Settings → Shortcuts often looked selected but took no keys, and all you got was the system beep. The library behind them had fallen behind the system. It's up to date now.
 - **AirPods stay where you send them.** When AirPods hopped over to an iPhone, the Mac grabbed them right back. And picking another output while music played bounced back to the AirPods. Both were FineTune's doing, because it kept touching the AirPods a moment longer than it should. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune/pull/1).
 
 ### Added
