@@ -45,6 +45,12 @@ final class AudioEngine {
     /// Interval of the tap health check. Overridable for testing.
     private let healthCheckInterval: Duration
 
+    /// Whether an output is a Bluetooth device. Overridable for testing.
+    private let isBluetoothOutput: (AudioDeviceID) -> Bool
+    /// Taps whose IO was stopped because the default left their Bluetooth output while they
+    /// ran. The routing pass restarts them on the new output.
+    private var tapsToResumeAfterRoute: Set<pid_t> = []
+
     /// Runs a few IO cycles of silence on an output to see whether the device itself runs.
     private let probeOutputClock: (AudioDeviceID) async -> OutputClockResult
     /// How often a stalled output is probed again. Overridable for testing.
@@ -264,6 +270,7 @@ final class AudioEngine {
         staleCleanupDebounce: Duration = .milliseconds(350),
         staleTapGracePeriod: Duration = .seconds(30),
         healthCheckInterval: Duration = .seconds(2),
+        isBluetoothOutput: ((AudioDeviceID) -> Bool)? = nil,
         probeOutputClock: ((AudioDeviceID) async -> OutputClockResult)? = nil,
         stallRecheckInterval: Duration = .seconds(30),
         startMonitorsAutomatically: Bool = true
@@ -286,6 +293,7 @@ final class AudioEngine {
         self.staleTapGracePeriod = staleTapGracePeriod
         self.startsSystemMonitors = startMonitorsAutomatically
         self.healthCheckInterval = healthCheckInterval
+        self.isBluetoothOutput = isBluetoothOutput ?? { [.bluetooth, .bluetoothLE].contains($0.readTransportType()) }
         // An engine without system monitors (unit tests) never runs IO on a real device.
         self.probeOutputClock = probeOutputClock ?? (startMonitorsAutomatically
             ? { await OutputClockProbe.run(on: $0) }
@@ -1578,6 +1586,7 @@ final class AudioEngine {
         for pid in followsDefault {
             appDeviceRouting[pid] = targetUID
         }
+        releaseBluetoothOutputs(leavingFor: targetUID)
         enqueueRoutingPass { [weak self] in
             await self?.switchFollowsDefaultTapsToCurrentRoute()
         }
@@ -1603,6 +1612,43 @@ final class AudioEngine {
             } catch {
                 logger.error("Failed to switch \(app.name) to \(targetUID): \(error.localizedDescription, privacy: .public)")
             }
+            resumeAfterRoute(pid)
+        }
+        // Taps that were stopped but did not move after all, e.g. the default came back.
+        for pid in tapsToResumeAfterRoute { resumeAfterRoute(pid) }
+    }
+
+    /// Stops the IO of every running follows-default tap on a Bluetooth output the default
+    /// is leaving, at once and before the routing pass. The pass then moves them stopped
+    /// (`DeviceSwitchMode.stopped`) and restarts them on the new output.
+    ///
+    /// A crossfade keeps the old output running for the length of the fade. With AirPods,
+    /// macOS Smart Routing saw IO on headphones it had just marked as not routed, took them
+    /// back for the Mac 65 ms after the change and set the default output to them again:
+    /// choosing another output while sound played sprang back. The moves run one after
+    /// another, so every tap is stopped here, not when the pass reaches it. Idea and the
+    /// log evidence for it: oenderg in adschfr/FineTune#1.
+    private func releaseBluetoothOutputs(leavingFor targetUID: String) {
+        for pid in followsDefault {
+            guard let tap = taps[pid], !tap.isSuspended, tap.currentDeviceUIDs.count == 1,
+                  let uid = tap.currentDeviceUID, uid != targetUID,
+                  let device = deviceMonitor.device(for: uid), isBluetoothOutput(device.id) else { continue }
+            tap.suspend()
+            if tap.isSuspended { tapsToResumeAfterRoute.insert(pid) }
+        }
+    }
+
+    /// Restarts a tap that `releaseBluetoothOutputs` stopped. An app that had already
+    /// stopped playing keeps its tap suspended, like after the usual delay.
+    private func resumeAfterRoute(_ pid: pid_t) {
+        guard tapsToResumeAfterRoute.remove(pid) != nil, let tap = taps[pid], tap.isSuspended else { return }
+        let appIsIdle = tapSilentSince[pid] != nil && !tap.app.processObjectIDs.contains(where: isProcessRunning)
+        guard !appIsIdle else { return }
+        do {
+            try tap.resume()
+        } catch {
+            logger.error("Failed to resume \(tap.app.name) after leaving a Bluetooth output: \(error.localizedDescription, privacy: .public), recreating")
+            scheduleTapRecreation(for: pid)
         }
     }
 

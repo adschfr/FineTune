@@ -49,9 +49,11 @@ about half a day. The files hold app and device names, so remove those before sh
   took that as the Mac using them and moved them back. A suspended tap is now rebuilt on the new device
   and stays stopped, also for a tap-source refresh and a sample-rate change, and a tap whose app has
   already stopped playing is suspended before it follows the default. Problem and cause were found by
-  oenderg in [adschfr/FineTune#1](https://github.com/adschfr/FineTune/pull/1). The fork keeps the
-  crossfade for audible apps that leave a Bluetooth output, which that pull request replaced with a
-  hard switch.
+  oenderg in [adschfr/FineTune#1](https://github.com/adschfr/FineTune/pull/1). A tap that is
+  running when the default leaves its Bluetooth output is stopped at once, moved stopped and restarted
+  on the new output instead of crossfaded: IO that lingers on AirPods for the length of a fade makes
+  Smart Routing take them back and reset the default (measured: 65 ms after the change). That part
+  of the pull request was right; the fork stops every such tap before the first one moves.
 - **An output that accepts IO and delivers none counts as disconnected.** Seen on an HDMI output
   after its display came up: every start succeeded, no cycle arrived, Core Audio gave up after 10 s
   with `'stop'`, and the health monitor rebuilt taps on it without end. Before rebuilding a tap that

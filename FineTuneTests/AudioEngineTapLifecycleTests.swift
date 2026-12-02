@@ -25,6 +25,12 @@ private final class RunningProcesses {
     var ids: Set<AudioObjectID> = []
 }
 
+/// Which fake outputs count as Bluetooth.
+@MainActor
+private final class BluetoothOutputs {
+    var ids: Set<AudioDeviceID> = []
+}
+
 /// Stands in for `OutputClockProbe`: answers from `results` in order, then repeats the last.
 @MainActor
 private final class ProbeStub {
@@ -50,6 +56,7 @@ private struct Fixture {
     let clock: TestClock
     let running: RunningProcesses
     let probe: ProbeStub
+    let bluetooth: BluetoothOutputs
     let tvUID: String
     let speakersUID: String
 
@@ -90,6 +97,7 @@ private func makeFixture(
     let clock = TestClock()
     let running = RunningProcesses()
     let probe = ProbeStub()
+    let bluetooth = BluetoothOutputs()
 
     let engine = AudioEngine(
         permission: permission,
@@ -105,13 +113,14 @@ private func makeFixture(
         staleCleanupDebounce: staleCleanupDebounce,
         staleTapGracePeriod: staleTapGracePeriod,
         healthCheckInterval: healthCheckInterval,
+        isBluetoothOutput: { bluetooth.ids.contains($0) },
         probeOutputClock: { probe.probe($0) },
         stallRecheckInterval: stallRecheckInterval,
         startMonitorsAutomatically: false
     )
     return Fixture(engine: engine, settings: settings, deviceMonitor: deviceMonitor, deviceVolume: deviceVolume,
                    processMonitor: processMonitor, taps: taps,
-                   clock: clock, running: running, probe: probe, tvUID: tv.uid, speakersUID: speakers.uid)
+                   clock: clock, running: running, probe: probe, bluetooth: bluetooth, tvUID: tv.uid, speakersUID: speakers.uid)
 }
 
 private let playerPID: pid_t = 6001
@@ -482,6 +491,62 @@ struct AudioEngineTapLifecycleTests {
         #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
         #expect(tap.suspendedAtSwitch == [false])
         #expect(tap.suspendCount == 0)
+    }
+
+    // MARK: Leaving a Bluetooth output (adschfr/FineTune#1)
+
+    @Test("A playing tap that leaves a Bluetooth output is stopped at once, moved stopped and restarted")
+    func playingTapLeavingBluetoothIsStoppedFirst() async throws {
+        let fix = makeFixture()
+        fix.bluetooth.ids = [AudioDeviceID(42)]   // the fixture's first output stands in for AirPods
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        tap.audioLevel = 0.3
+
+        moveDefaultToSpeakers(fix)
+        // Stopped in the same turn as the default change, before the routing pass runs.
+        #expect(tap.isSuspended)
+        #expect(tap.suspendCount == 1)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] && !tap.isSuspended })
+        #expect(tap.suspendedAtSwitch == [true])
+        #expect(tap.resumeCount == 1)
+    }
+
+    @Test("Every running tap on the Bluetooth output is stopped before the first one moves")
+    func allTapsLeaveBluetoothAtOnce() async throws {
+        let fix = makeFixture()
+        fix.bluetooth.ids = [AudioDeviceID(42)]
+        let (_, playerTap, _, otherTap) = try startTwoApps(fix)
+        playerTap.audioLevel = 0.3
+        otherTap.audioLevel = 0.3
+        playerTap.switchDuration = .milliseconds(50)
+        otherTap.switchDuration = .milliseconds(50)
+
+        moveDefaultToSpeakers(fix)
+        #expect(playerTap.isSuspended && otherTap.isSuspended)
+
+        #expect(await waitUntil { !playerTap.isSuspended && !otherTap.isSuspended })
+        #expect(playerTap.suspendedAtSwitch == [true])
+        #expect(otherTap.suspendedAtSwitch == [true])
+        #expect(playerTap.currentDeviceUIDs == [fix.speakersUID])
+        #expect(otherTap.currentDeviceUIDs == [fix.speakersUID])
+    }
+
+    @Test("An app that had stopped playing stays suspended after leaving a Bluetooth output")
+    func idleTapLeavingBluetoothStaysSuspended() async throws {
+        let fix = makeFixture()
+        fix.bluetooth.ids = [AudioDeviceID(42)]
+        let app = makePlayer()
+        let tap = try startPlaying(fix, app)
+        stayIdle(fix, app, for: 2)
+
+        moveDefaultToSpeakers(fix)
+
+        #expect(await waitUntil { tap.currentDeviceUIDs == [fix.speakersUID] })
+        await settle()
+        #expect(tap.isSuspended)
+        #expect(tap.resumeCount == 0)
     }
 
     @Test("A saved app volume and the TV volume both apply when playback starts")
