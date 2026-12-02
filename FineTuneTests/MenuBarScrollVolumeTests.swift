@@ -98,6 +98,7 @@ struct MenuBarScrollVolumeControllerTests {
     private func makeFixture(reading: MenuBarScrollVolumeController.Reading? = .init(sliderFraction: 0.5, deviceName: "Test Output")) -> Fixture {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let settings = SettingsManager(directory: directory)
+        settings.appSettings.scrollOnMenuBarIconEnabled = true
         let popup = PopupVisibilityService()
         let hud = SpyMediaKeyHUD()
         let recorder = Recorder()
@@ -199,10 +200,179 @@ struct MenuBarScrollVolumeControllerTests {
         #expect(!MenuBarScrollVolumeController.contains(.zero, in: [.zero]))
     }
 
-    @Test("The option is on by default and survives a round trip without the key")
+    @Test("The option is off by default, also for settings saved without the key")
     func settingDefault() throws {
-        #expect(AppSettings().scrollOnMenuBarIconEnabled)
+        #expect(!AppSettings().scrollOnMenuBarIconEnabled)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(decoded.scrollOnMenuBarIconEnabled)
+        #expect(!decoded.scrollOnMenuBarIconEnabled)
+    }
+}
+
+// MARK: - A scroll has to begin on the icon
+
+/// Holds the value types under test, so calls that mutate them can sit inside `#expect`.
+private final class GateBox {
+    var gate = ScrollSequenceGate()
+
+    func gesture(began: Bool = false, ended: Bool = false, overIcon: Bool, at now: TimeInterval = 0) -> Bool {
+        gate.admits(hasGesturePhase: true, began: began, ended: ended, isMomentum: false, overIcon: overIcon, now: now)
+    }
+
+    func wheel(overIcon: Bool, at now: TimeInterval) -> Bool {
+        gate.admits(hasGesturePhase: false, began: false, ended: false, isMomentum: false, overIcon: overIcon, now: now)
+    }
+
+    func momentum(overIcon: Bool, at now: TimeInterval) -> Bool {
+        gate.admits(hasGesturePhase: false, began: false, ended: false, isMomentum: true, overIcon: overIcon, now: now)
+    }
+}
+
+private final class LimiterBox {
+    var limiter = VolumeRiseLimiter()
+
+    func limit(from current: Double, to next: Double, step: Double, now: TimeInterval) -> Double {
+        limiter.limit(from: current, to: next, step: step, now: now)
+    }
+}
+
+struct ScrollSequenceGateTests {
+
+    @Test("A trackpad gesture that begins on the icon is admitted")
+    func gestureOnIcon() {
+        let gate = GateBox()
+        #expect(gate.gesture(began: true, overIcon: true))
+        #expect(gate.gesture(overIcon: true))
+        #expect(gate.gesture(ended: true, overIcon: true))
+    }
+
+    @Test("A gesture that begins elsewhere stays out, however long it lasts over the icon")
+    func gestureFromElsewhere() {
+        let gate = GateBox()
+        #expect(!gate.gesture(began: true, overIcon: false, at: 0))
+        #expect(!gate.gesture(overIcon: false, at: 0.1))
+        // The pointer reaches the icon while the fingers are still scrolling.
+        #expect(!gate.gesture(overIcon: true, at: 0.2))
+        #expect(!gate.gesture(overIcon: true, at: 5))
+        #expect(!gate.gesture(ended: true, overIcon: true, at: 5.1))
+        // Fingers lifted and set down again on the icon: a new gesture.
+        #expect(gate.gesture(began: true, overIcon: true, at: 5.2))
+    }
+
+    @Test("A gesture that began on the icon does not act once the pointer has left it")
+    func gestureLeavesIcon() {
+        let gate = GateBox()
+        #expect(gate.gesture(began: true, overIcon: true))
+        #expect(!gate.gesture(overIcon: false))
+        #expect(gate.gesture(overIcon: true))
+    }
+
+    @Test("The kinetic tail is never admitted")
+    func momentum() {
+        let gate = GateBox()
+        #expect(gate.gesture(began: true, overIcon: true))
+        #expect(!gate.momentum(overIcon: true, at: 0.1))
+    }
+
+    @Test("A wheel that is still turning when the pointer reaches the icon stays out until it pauses")
+    func wheelFromElsewhere() {
+        let gate = GateBox()
+        #expect(!gate.wheel(overIcon: false, at: 10.0))
+        #expect(!gate.wheel(overIcon: false, at: 10.2))
+        #expect(!gate.wheel(overIcon: true, at: 10.4))
+        #expect(!gate.wheel(overIcon: true, at: 10.8))
+        // Half a second without a scroll event, then a new turn of the wheel on the icon.
+        #expect(gate.wheel(overIcon: true, at: 10.8 + ScrollSequenceGate.wheelGap + 0.01))
+        #expect(gate.wheel(overIcon: true, at: 11.4))
+    }
+
+    @Test("A wheel turned on the icon after a pause is admitted from the first detent")
+    func wheelOnIcon() {
+        let gate = GateBox()
+        #expect(gate.wheel(overIcon: true, at: 100))
+    }
+}
+
+// MARK: - Scrolling raises the volume no faster than the volume keys
+
+struct VolumeRiseLimiterTests {
+    private let step = 1.0 / 16.0
+
+    @Test("A violent swipe from silence gets the burst, not the full range")
+    func swipeIsLimited() {
+        let limiter = LimiterBox()
+        let result = limiter.limit(from: 0, to: 1, step: step, now: 0)
+        #expect(abs(result - VolumeRiseLimiter.burst) < 1e-9)
+    }
+
+    @Test("Scrolling on as fast as possible reaches full volume no sooner than the limit says")
+    func fullRangeTakesTime() {
+        let limiter = LimiterBox()
+        var volume = 0.0
+        var time = 0.0
+        // An event every 10 ms, each asking for full volume.
+        while volume < 0.999 {
+            volume = limiter.limit(from: volume, to: 1, step: step, now: time)
+            time += 0.01
+        }
+        let expected = (1 - VolumeRiseLimiter.burst) * VolumeRiseLimiter.fullRangeSeconds
+        #expect(time > expected - 0.05)
+        #expect(time < expected + 0.1)
+    }
+
+    @Test("A small deliberate rise passes unchanged")
+    func nudgePasses() {
+        let limiter = LimiterBox()
+        #expect(limiter.limit(from: 0.30, to: 0.36, step: step, now: 0) == 0.36)
+    }
+
+    @Test("Lowering is never limited and does not use up the allowance")
+    func loweringIsFree() {
+        let limiter = LimiterBox()
+        #expect(limiter.limit(from: 1, to: 0, step: step, now: 0) == 0)
+        #expect(abs(limiter.limit(from: 0, to: 1, step: step, now: 0) - VolumeRiseLimiter.burst) < 1e-9)
+    }
+
+    @Test("The volume stops when the scroll stops, and the allowance returns after a pause")
+    func allowanceRefills() {
+        let limiter = LimiterBox()
+        _ = limiter.limit(from: 0, to: 1, step: step, now: 0)
+        // Right away there is nothing left to give.
+        #expect(abs(limiter.limit(from: 0.1, to: 1, step: step, now: 0.001) - 0.1) < 0.001)
+        // A second later the full burst is back, and no more than that.
+        let later = limiter.limit(from: 0.1, to: 1, step: step, now: 1.0)
+        #expect(abs(later - (0.1 + VolumeRiseLimiter.burst)) < 1e-9)
+    }
+
+    @Test("One wheel detent always fits, also with the coarsest step")
+    func coarseDetentFits() {
+        let limiter = LimiterBox()
+        let coarse = 1.0 / 8.0
+        #expect(limiter.limit(from: 0.5, to: 0.5 + coarse, step: coarse, now: 0) == 0.5 + coarse)
+    }
+}
+
+@MainActor
+struct MenuBarScrollRiseLimitTests {
+    @Test("A fast swipe up over the icon raises the volume by the burst only")
+    func controllerLimitsRise() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let settings = SettingsManager(directory: directory)
+        settings.appSettings.scrollOnMenuBarIconEnabled = true
+        var written: [Double] = []
+        let controller = MenuBarScrollVolumeController(
+            settings: settings,
+            popupVisibility: PopupVisibilityService(),
+            hud: SpyMediaKeyHUD(),
+            read: { .init(sliderFraction: written.last ?? 0.2, deviceName: "Test Output") },
+            write: { written.append($0) }
+        )
+        // Three events within 20 ms, 300 pt upward in total: one and a half times the range.
+        for (index, now) in [0.0, 0.01, 0.02].enumerated() {
+            let used = controller.handleScroll(deltaY: 100, hasPreciseDeltas: true, isDirectionInverted: false, isMomentumTail: false, now: now)
+            #expect(used, "event \(index) is swallowed even when it changes nothing")
+        }
+        let final = try #require(written.last)
+        #expect(final > 0.2)
+        #expect(final < 0.2 + VolumeRiseLimiter.burst + 0.02)
     }
 }

@@ -93,7 +93,7 @@ struct GeneralTab: View {
             SettingsRowDivider()
             SettingsRow(
                 "Scroll to Change Volume",
-                description: "Scroll over the menu bar icon to change the volume of the current output"
+                description: "Scroll over the menu bar icon to change the volume of the current output. The scroll has to start on the icon, and the volume rises no faster than with the volume keys."
             ) {
                 Toggle("", isOn: $settings.appSettings.scrollOnMenuBarIconEnabled)
                     .toggleStyle(.switch)

@@ -47,6 +47,88 @@ nonisolated enum MenuBarScrollVolume {
     }
 }
 
+/// Lets a scroll through only when it began on the menu bar icon.
+///
+/// Without this, a scroll that was still going when the pointer reached the icon changed
+/// the volume: scrolling a page and moving up to a hidden menu bar was enough. A trackpad
+/// or Magic Mouse says where a gesture begins. A wheel does not, so for a wheel a scroll
+/// begins after `wheelGap` without any scroll event.
+nonisolated struct ScrollSequenceGate {
+    /// Pause after which wheel events count as a new scroll. Software that smooths a wheel
+    /// keeps sending events for about 0.3 s after the last detent.
+    static let wheelGap: TimeInterval = 0.5
+
+    private var gestureActive = false
+    private var beganOnIcon = false
+    private var lastWheelEvent: TimeInterval = -.infinity
+
+    /// Call for every scroll event the monitors see, wherever the pointer is.
+    /// - Parameters:
+    ///   - hasGesturePhase: the event belongs to a touch gesture (`NSEvent.phase` is set)
+    ///   - began: the gesture begins or may begin with this event
+    ///   - ended: the gesture ends or is cancelled with this event
+    ///   - isMomentum: the event is part of the kinetic tail after the fingers lifted
+    mutating func admits(
+        hasGesturePhase: Bool,
+        began: Bool,
+        ended: Bool,
+        isMomentum: Bool,
+        overIcon: Bool,
+        now: TimeInterval
+    ) -> Bool {
+        // The tail belongs to the gesture before it and never changes the volume.
+        guard !isMomentum else { return false }
+
+        if hasGesturePhase {
+            if began || !gestureActive {
+                gestureActive = true
+                beganOnIcon = overIcon
+            }
+            if ended { gestureActive = false }
+            return beganOnIcon && overIcon
+        }
+
+        if now - lastWheelEvent > Self.wheelGap {
+            beganOnIcon = overIcon
+        }
+        lastWheelEvent = now
+        return beganOnIcon && overIcon
+    }
+}
+
+/// Limits how fast scrolling can raise the volume. Lowering is never limited.
+///
+/// A trackpad swipe covers the full range in a fraction of a second, with no chance to
+/// hear what is coming. The volume keys cannot do that: held down, they take well over a
+/// second, and the sound rises while you listen. Scrolling gets the same ceiling. What a
+/// scroll asks for beyond it is dropped, so the volume stops the moment the scroll stops.
+nonisolated struct VolumeRiseLimiter {
+    /// The fastest way from silence to full volume by scrolling.
+    static let fullRangeSeconds: Double = 1.75
+    /// What a scroll may add at once after a pause: enough for a deliberate nudge.
+    static let burst: Double = 0.10
+
+    private var allowance: Double = VolumeRiseLimiter.burst
+    private var lastTime: TimeInterval?
+
+    /// The position to apply instead of `next`.
+    /// - Parameter step: one detent of a mouse wheel. A single detent always fits.
+    mutating func limit(from current: Double, to next: Double, step: Double, now: TimeInterval) -> Double {
+        let capacity = max(Self.burst, step)
+        if let lastTime {
+            allowance = min(capacity, allowance + max(0, now - lastTime) / Self.fullRangeSeconds)
+        } else {
+            allowance = capacity
+        }
+        lastTime = now
+
+        guard next > current else { return next }
+        let rise = min(next - current, allowance)
+        allowance -= rise
+        return current + rise
+    }
+}
+
 @MainActor
 final class MenuBarScrollVolumeController {
     /// What the default output is set to at the moment of a scroll event.
@@ -63,6 +145,8 @@ final class MenuBarScrollVolumeController {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var statusBarWindows: [WeakWindow] = []
+    private var sequenceGate = ScrollSequenceGate()
+    private var riseLimiter = VolumeRiseLimiter()
     private var lastLogTime: TimeInterval = 0
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.finetuneapp.FineTune", category: "MenuBarScrollVolume")
 
@@ -115,16 +199,29 @@ final class MenuBarScrollVolumeController {
     }
 
     private func handle(_ event: NSEvent, source: String) -> Bool {
-        guard settings.appSettings.scrollOnMenuBarIconEnabled,
-              Self.contains(NSEvent.mouseLocation, in: statusItemFrames()) else { return false }
+        guard settings.appSettings.scrollOnMenuBarIconEnabled else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        let overIcon = Self.contains(NSEvent.mouseLocation, in: statusItemFrames())
+        // Every event feeds the gate, also those elsewhere: it has to know where a scroll began.
+        let admitted = sequenceGate.admits(
+            hasGesturePhase: event.phase != [],
+            began: !event.phase.intersection([.began, .mayBegin]).isEmpty,
+            ended: !event.phase.intersection([.ended, .cancelled]).isEmpty,
+            isMomentum: event.momentumPhase != [],
+            overIcon: overIcon,
+            now: now
+        )
+        guard overIcon else { return false }
+        // A scroll that came from elsewhere is swallowed over the icon, not passed on.
+        guard admitted || event.momentumPhase != [] else { return true }
         let used = handleScroll(
             deltaY: event.scrollingDeltaY,
             hasPreciseDeltas: event.hasPreciseScrollingDeltas,
             hasGesturePhase: event.phase != [],
             isDirectionInverted: event.isDirectionInvertedFromDevice,
-            isMomentumTail: event.momentumPhase != []
+            isMomentumTail: event.momentumPhase != [],
+            now: now
         )
-        let now = ProcessInfo.processInfo.systemUptime
         if now - lastLogTime > 5 {
             lastLogTime = now
             logger.debug("Scroll over the menu bar icon (\(source, privacy: .public)), used: \(used)")
@@ -159,11 +256,12 @@ final class MenuBarScrollVolumeController {
         hasPreciseDeltas: Bool,
         hasGesturePhase: Bool = true,
         isDirectionInverted: Bool,
-        isMomentumTail: Bool
+        isMomentumTail: Bool,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Bool {
         let appSettings = settings.appSettings
         guard appSettings.scrollOnMenuBarIconEnabled, let reading = read() else { return false }
-        guard let next = MenuBarScrollVolume.nextSliderFraction(
+        guard let asked = MenuBarScrollVolume.nextSliderFraction(
             current: reading.sliderFraction,
             deltaY: deltaY,
             hasPreciseDeltas: hasPreciseDeltas,
@@ -172,6 +270,11 @@ final class MenuBarScrollVolumeController {
             isMomentumTail: isMomentumTail,
             wheelStep: appSettings.volumeHotkeyStep.sliderDelta
         ) else { return true }
+
+        let current = max(0, min(1, reading.sliderFraction))
+        let next = riseLimiter.limit(from: current, to: asked, step: appSettings.volumeHotkeyStep.sliderDelta, now: now)
+        // The scroll asked for more than the limit allows right now.
+        guard next != current else { return true }
 
         write(next)
         if appSettings.volumeHUDEnabled && !popupVisibility.isVisible {
