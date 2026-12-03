@@ -28,6 +28,11 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
 }
 
+/// How much of the pop-up's overlay colour lies on the glass on macOS 26 and later.
+enum PopupGlassTint {
+    static let opacity: Double = 0.35
+}
+
 // MARK: - Colors
 
 extension Color {
@@ -43,10 +48,17 @@ extension View {
     /// dark via DesignTokens; the underlying NSVisualEffectView uses the
     /// `.popover` material so it tracks system appearance natively.
     /// Name kept for source compatibility; rename pending a follow-up sweep.
+    @ViewBuilder
     func darkGlassBackground() -> some View {
-        self
-            .background(Color.popupBackgroundOverlay)
-            .background(VisualEffectBackground(material: .popover, blendingMode: .behindWindow))
+        if PanelAppearance.isGlass {
+            // The pop-up window is glass itself. A second material on top would hide it;
+            // a light tint keeps the rows apart from what shows through.
+            self.background(Color.popupBackgroundOverlay.opacity(PopupGlassTint.opacity))
+        } else {
+            self
+                .background(Color.popupBackgroundOverlay)
+                .background(VisualEffectBackground(material: .popover, blendingMode: .behindWindow))
+        }
     }
 
     /// Applies the lifted-card background used by the EQ panel.

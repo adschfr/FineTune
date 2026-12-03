@@ -21,6 +21,12 @@ maintained with the app.
   `FineTuneTests/PanelPlacementTests.swift`.
 - **Empty or non-finite content sizes are ignored**, and several size updates in one turn
   of the run loop resize the window once.
+- **The status item has a name of its own** (`StatusItemAutosave`), so the system and menu
+  bar managers can keep track of it. On macOS 26 and later the item counts as new once.
+- **On macOS 26 and later the window background is glass** (`NSGlassEffectView`), as in the
+  last commit of the original project; before that it stays the popover material.
+  `defaults write <bundle id> FineTunePopupGlass -bool NO` brings the material back at the
+  next launch, for comparing the two.
 - The code builds under Swift 6 with the app's settings and without warnings: the status
   item class is main-actor code, the event monitors hop to the main actor explicitly.
 

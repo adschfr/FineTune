@@ -17,7 +17,15 @@ final class FluidMenuBarExtraWindow<Content: View>: NSPanel {
     private let content: () -> Content
     weak var statusItem: FluidMenuBarExtraStatusItem? = nil
 
-    private lazy var visualEffectView: NSVisualEffectView = {
+    /// Glass on macOS 26 and later, the popover material before.
+    private lazy var backgroundView: NSView = {
+        if #available(macOS 26.0, *), PanelAppearance.usesGlass {
+            let view = NSGlassEffectView()
+            view.style = .regular
+            view.cornerRadius = PanelAppearance.glassCornerRadius
+            view.translatesAutoresizingMaskIntoConstraints = true
+            return view
+        }
         let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
         view.state = .active
@@ -63,6 +71,10 @@ final class FluidMenuBarExtraWindow<Content: View>: NSPanel {
         isFloatingPanel = true
         level = .statusBar
         isOpaque = false
+        if PanelAppearance.isGlass {
+            // The glass is the only background; a window colour behind it would show through.
+            backgroundColor = .clear
+        }
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
 
@@ -75,15 +87,15 @@ final class FluidMenuBarExtraWindow<Content: View>: NSPanel {
         standardWindowButton(.miniaturizeButton)?.isHidden = true
         standardWindowButton(.zoomButton)?.isHidden = true
 
-        contentView = visualEffectView
-        visualEffectView.addSubview(hostingView)
+        contentView = backgroundView
+        backgroundView.addSubview(hostingView)
         setContentSize(hostingView.intrinsicContentSize)
 
         NSLayoutConstraint.activate([
-            hostingView.topAnchor.constraint(equalTo: visualEffectView.topAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: visualEffectView.trailingAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: visualEffectView.bottomAnchor),
-            hostingView.leadingAnchor.constraint(equalTo: visualEffectView.leadingAnchor)
+            hostingView.topAnchor.constraint(equalTo: backgroundView.topAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: backgroundView.trailingAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: backgroundView.bottomAnchor),
+            hostingView.leadingAnchor.constraint(equalTo: backgroundView.leadingAnchor)
         ])
     }
 
