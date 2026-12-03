@@ -55,3 +55,19 @@ struct VolumeFeedbackCooldownTests {
         #expect(player.passesCooldown(at: VolumeFeedbackPlayer.cooldown) == true)  // exact: 0.15 - 0.0 == cooldown, fails under >
     }
 }
+
+@Suite("VolumeFeedbackPlayer: requests that waited too long")
+struct VolumeFeedbackStaleTests {
+    @Test("A pop that can start right away is played")
+    func freshRequestPlays() {
+        #expect(!VolumeFeedbackPlayer.isStale(requestedAt: 100, now: 100.02))
+        #expect(!VolumeFeedbackPlayer.isStale(requestedAt: 100, now: 100 + VolumeFeedbackPlayer.maxDelay))
+    }
+
+    @Test("A pop stuck behind a slow first playback is dropped instead of fired late")
+    func lateRequestIsDropped() {
+        // Measured on a fresh install: the first sound took 1.8 s to start.
+        #expect(VolumeFeedbackPlayer.isStale(requestedAt: 100, now: 101.8))
+        #expect(VolumeFeedbackPlayer.isStale(requestedAt: 100, now: 100.3))
+    }
+}

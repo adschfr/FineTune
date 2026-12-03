@@ -29,6 +29,16 @@ final class VolumeFeedbackPlayer {
     /// Min interval between pops, so key-repeat and HUD-drag can't machine-gun the sound.
     static let cooldown: TimeInterval = 0.15
 
+    /// A pop that starts later than this after its key press is no longer feedback.
+    /// The first sound a freshly installed app plays can take seconds to set up
+    /// (measured: 1.8 s). The presses made meanwhile used to pile up on the queue and
+    /// then fire in a burst, each cut off by the next.
+    static nonisolated let maxDelay: TimeInterval = 0.25
+
+    static nonisolated func isStale(requestedAt: TimeInterval, now: TimeInterval) -> Bool {
+        now - requestedAt > maxDelay
+    }
+
     private static nonisolated let systemSoundPath =
         "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff"
     // By path, not soundNamed: — cached soundNamed instances stop honoring the
@@ -52,8 +62,9 @@ final class VolumeFeedbackPlayer {
             shiftHeld: shiftHeld,
             optionHeld: optionHeld
         ) else { return }
-        guard passesCooldown(at: ProcessInfo.processInfo.systemUptime) else { return }
-        queue.async { [self] in playOnQueue(gain: gain) }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard passesCooldown(at: now) else { return }
+        queue.async { [self] in playOnQueue(gain: gain, requestedAt: now) }
     }
 
     /// Leading-edge gate. Visible for tests.
@@ -70,7 +81,7 @@ final class VolumeFeedbackPlayer {
         )
     }
 
-    private nonisolated func playOnQueue(gain: Float) {
+    private nonisolated func playOnQueue(gain: Float, requestedAt: TimeInterval) {
         dispatchPrecondition(condition: .onQueue(queue))
         if !loadAttempted {
             loadAttempted = true
@@ -81,6 +92,10 @@ final class VolumeFeedbackPlayer {
             }
         }
         guard let sound else { return }
+        guard !Self.isStale(requestedAt: requestedAt, now: ProcessInfo.processInfo.systemUptime) else {
+            logger.debug("Feedback request waited too long behind an earlier one, dropped")
+            return
+        }
         sound.stop()  // rewinds to 0; play() while playing would return false
         sound.volume = gain
         if !sound.play() {
