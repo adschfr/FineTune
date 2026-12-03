@@ -36,10 +36,10 @@ carries an appcast with a higher build number. A release without that file break
 
 Releases are signed with a self-signed certificate named "FineTune Neo Release", not ad hoc. macOS ties
 the permissions to the certificate instead of one build's hash, so they survive updates. The
-certificate names nobody; a personal Apple Development certificate would publish its owner's name with
-every download. The update itself is signed with Sparkle's EdDSA key, whose public half is in
-`Info.plist`. Both private keys exist only on the maintainer's Mac, and `scripts/signing.sh` holds the
-details. The app is not notarized, so macOS still asks to allow the first launch.
+certificate carries no personal name. The update itself is signed with Sparkle's EdDSA key, whose
+public half is in `Info.plist`. Both private keys exist only on the maintainer's Mac, and
+`scripts/signing.sh` holds the details. The app is not notarized, so macOS still asks to allow the
+first launch.
 
 ```bash
 ./scripts/test.sh
@@ -72,12 +72,12 @@ about half a day. The files hold app and device names, so remove those before sh
   tap's IO proc on the device it was leaving. On AirPods that had just moved to another device, macOS
   took that as the Mac using them and moved them back. A suspended tap is now rebuilt on the new device
   and stays stopped, also for a tap-source refresh and a sample-rate change, and a tap whose app has
-  already stopped playing is suspended before it follows the default. Problem and cause were found by
-  oenderg in [adschfr/FineTune-Neo#1](https://github.com/adschfr/FineTune-Neo/pull/1). A tap that is
+  already stopped playing is suspended before it follows the default. Found by oenderg in
+  [adschfr/FineTune-Neo#1](https://github.com/adschfr/FineTune-Neo/pull/1). A tap that is
   running when the default leaves its Bluetooth output is stopped at once, moved stopped and restarted
   on the new output instead of crossfaded: IO that lingers on AirPods for the length of a fade makes
-  Smart Routing take them back and reset the default (measured: 65 ms after the change). That part
-  of the pull request was right; the fork stops every such tap before the first one moves.
+  Smart Routing take them back and reset the default (measured: 65 ms after the change). Every such
+  tap is stopped before the first one moves.
 - **An output that accepts IO and delivers none counts as disconnected.** Seen on an HDMI output
   after its display came up: every start succeeded, no cycle arrived, Core Audio gave up after 10 s
   with `'stop'`, and the health monitor rebuilt taps on it without end. Before rebuilding a tap that
@@ -105,7 +105,7 @@ about half a day. The files hold app and device names, so remove those before sh
   formats, screens never seen online, sleeping screens and short gaps change nothing.
 - **Paired Bluetooth outputs stay listed when their cached service records are missing**, as after a
   restart. The Class of Device decides first, without a lookup; the records are only asked for a device
-  whose class does not say audio output. The problem was found in the 2026-11-04 follow-up to #438.
+  whose class does not say audio output. See the follow-up to #438.
 - **System sounds keep following the default across a dropout.**
 - **No full volume on a software-volume display after it powers back on** (#375).
 - **Other macOS users keep their sound** while FineTune runs in one session (#418).
