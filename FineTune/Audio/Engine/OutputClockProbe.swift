@@ -19,7 +19,7 @@ nonisolated enum OutputClockResult: Equatable, Sendable {
 /// Asks an output device for a few IO cycles of silence, independent of any tap, to tell a
 /// device that does not run from a tap that does not render.
 nonisolated enum OutputClockProbe {
-    private static let logger = Logger(subsystem: "com.adschfr.FineTuneFork", category: "OutputClockProbe")
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.finetuneapp.FineTune", category: "OutputClockProbe")
     private static let queue = DispatchQueue(label: "OutputClockProbe", qos: .utility)
 
     /// Core Audio's "the device is not running", which a start on such an output ends with

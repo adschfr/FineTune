@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-# Builds the fork and installs it as "/Applications/FineTune Fork.app", replacing a
-# previous fork install.
+# Builds FineTune Neo and installs it as "/Applications/FineTune Neo.app", replacing a
+# previous install. FineTune Fork, its name until 2026.11.1, is asked to quit so the two
+# never process the same apps at once; its app bundle is left for you to remove.
 #
 # Signing: with a valid "Apple Development" identity in the keychain (a free Personal
 # Team in Xcode is enough) the app is signed with it. Its designated requirement then
@@ -16,7 +17,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_DIR/build"
-APP_NAME="FineTune Fork"
+APP_NAME="FineTune Neo"
+OLD_APP="/Applications/FineTune Fork.app"
 DEST="/Applications/$APP_NAME.app"
 VERSION="$(tr -d '[:space:]' < "$PROJECT_DIR/VERSION")"
 
@@ -56,16 +58,20 @@ xcodebuild -project "$PROJECT_DIR/FineTune.xcodeproj" \
     DEPLOYMENT_POSTPROCESSING=YES STRIP_INSTALLED_PRODUCT=YES \
     MARKETING_VERSION="$VERSION" \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-    build > "$BUILD_DIR/install-fork.log" 2>&1 || {
-        grep -E "error:" "$BUILD_DIR/install-fork.log" | head -20
-        echo "Build failed, full log: $BUILD_DIR/install-fork.log"
+    build > "$BUILD_DIR/install-neo.log" 2>&1 || {
+        grep -E "error:" "$BUILD_DIR/install-neo.log" | head -20
+        echo "Build failed, full log: $BUILD_DIR/install-neo.log"
         exit 1
     }
 
-echo "==> Quitting running fork..."
-osascript -e 'tell application id "com.adschfr.FineTuneFork" to quit' 2>/dev/null || true
+echo "==> Quitting the running app..."
+osascript -e 'tell application id "com.adschfr.FineTuneNeo" to quit' 2>/dev/null || true
+if pgrep -f "$OLD_APP/Contents/MacOS/FineTune" >/dev/null; then
+    osascript -e 'tell application id "com.adschfr.FineTuneFork" to quit' 2>/dev/null || true
+fi
 for _ in $(seq 1 20); do
-    pgrep -f "$DEST/Contents/MacOS/FineTune" >/dev/null || break
+    pgrep -f "$DEST/Contents/MacOS/FineTune" >/dev/null \
+        || pgrep -f "$OLD_APP/Contents/MacOS/FineTune" >/dev/null || break
     sleep 0.25
 done
 
@@ -76,3 +82,6 @@ ditto "$BUILD_DIR/Build/Products/Release/FineTune.app" "$DEST"
 echo "==> Launching..."
 open "$DEST"
 echo "Done: $APP_NAME $VERSION ($BUILD_NUMBER, $COMMIT)"
+if [ -d "$OLD_APP" ]; then
+    echo "Note: $OLD_APP is still installed. Move it to the Trash so it cannot start next to $APP_NAME."
+fi

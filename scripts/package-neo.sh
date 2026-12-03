@@ -1,14 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-# Builds a universal Release of the fork and packs it into build/release/FineTune-Fork.dmg
-# for a GitHub release. Usage: ./scripts/package-fork.sh [version]; the version defaults to
+# Builds a universal Release of FineTune Neo and packs it into build/release/FineTune-Neo.dmg
+# for a GitHub release. Usage: ./scripts/package-neo.sh [version]; the version defaults to
 # the VERSION file (YEAR.MONTH.N, e.g. 2026.11.0, see CHANGELOG.md).
 #
 # Signing: always ad hoc. A personal "Apple Development" certificate names its owner,
 # often by email address, and would publish that name with every download. The app is
 # not notarized either, so macOS asks the user to allow it once (see README.md).
-# Hardened runtime stays off for the same reason as in install-fork.sh.
+# Hardened runtime stays off for the same reason as in install-neo.sh.
 #
 # Privacy: the scheme's test settings turn on code coverage for every build, which writes
 # the absolute source paths (and with them the local user name) into the binary, and an
@@ -20,8 +20,8 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 VERSION="${1:-$(tr -d '[:space:]' < "$PROJECT_DIR/VERSION")}"
 DERIVED_DIR="$PROJECT_DIR/build/release-derived"
 OUT_DIR="$PROJECT_DIR/build/release"
-APP_NAME="FineTune Fork"
-DMG="$OUT_DIR/FineTune-Fork.dmg"
+APP_NAME="FineTune Neo"
+DMG="$OUT_DIR/FineTune-Neo.dmg"
 
 # xcode-select may point at the Command Line Tools
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app ]; then

@@ -28,7 +28,7 @@ struct AboutTab: View {
                     .interpolation(.high)
                     .frame(width: 96, height: 96)
 
-                Text("FineTune Fork")
+                Text("FineTune Neo")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
 
@@ -39,7 +39,7 @@ struct AboutTab: View {
                 Button {
                     NSWorkspace.shared.open(DesignTokens.Links.upstream)
                 } label: {
-                    Text("Based on FineTune by Ronit Singh")
+                    Text("Built on FineTune by Ronit Singh")
                         .underline()
                 }
                 .buttonStyle(.plain)

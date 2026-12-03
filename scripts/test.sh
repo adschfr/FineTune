@@ -3,7 +3,7 @@ set -uo pipefail
 
 # Runs the unit tests (FineTuneTests) the way the fork is built: ad-hoc signed,
 # hardened runtime off. Uses its own DerivedData so it never touches the Release
-# build of install-fork.sh. Extra arguments go to xcodebuild, e.g.
+# build of install-neo.sh. Extra arguments go to xcodebuild, e.g.
 #   ./scripts/test.sh -only-testing:FineTuneTests/SettingsManagerTests
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,7 +56,7 @@ fi
 
 # A unit test run must never make macOS ask the user for a permission.
 PROMPTS="$(/usr/bin/log show --start "$START" --style compact \
-    --predicate 'process == "tccd" AND eventMessage CONTAINS "AUTHREQ_PROMPTING" AND eventMessage CONTAINS "FineTuneFork.dev"' 2>/dev/null \
+    --predicate 'process == "tccd" AND eventMessage CONTAINS "AUTHREQ_PROMPTING" AND eventMessage CONTAINS "FineTuneNeo.dev"' 2>/dev/null \
     | grep -o 'service=kTCCService[A-Za-z]*' | sort -u | tr '\n' ' ')"
 if [ -n "$PROMPTS" ]; then
     echo "Tests made macOS show permission prompts: $PROMPTS"

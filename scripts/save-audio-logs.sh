@@ -9,7 +9,7 @@ set -uo pipefail
 #   minutes  how far back to save, default 60
 #   note     a few words on what happened, stored next to the logs
 #
-# The files stay on this Mac, in ~/Library/Logs/FineTune Fork/. They contain app names,
+# The files stay on this Mac, in ~/Library/Logs/FineTune Neo/. They contain app names,
 # device names and device UIDs, so remove those before sharing a file.
 
 MINUTES="${1:-60}"
@@ -18,9 +18,9 @@ case "$MINUTES" in
     ''|*[!0-9]*) echo "Usage: $0 [minutes] [note]" >&2; exit 1 ;;
 esac
 
-SUBSYSTEM="com.adschfr.FineTuneFork"
+SUBSYSTEM="com.adschfr.FineTuneNeo"
 STAMP="$(date '+%Y-%m-%d_%H-%M-%S')"
-OUT="$HOME/Library/Logs/FineTune Fork/$STAMP"
+OUT="$HOME/Library/Logs/FineTune Neo/$STAMP"
 mkdir -p "$OUT"
 
 # zsh and bash both have their own `log`, so the full path is needed
@@ -34,7 +34,7 @@ save finetune "subsystem == \"$SUBSYSTEM\""
 save coreaudiod 'process == "coreaudiod"'
 save bluetooth 'process == "bluetoothd" AND (eventMessage CONTAINS[c] "audio" OR eventMessage CONTAINS[c] "a2dp" OR eventMessage CONTAINS[c] "hfp")'
 
-APP="/Applications/FineTune Fork.app/Contents/Info.plist"
+APP="/Applications/FineTune Neo.app/Contents/Info.plist"
 {
     echo "saved:   $(date '+%Y-%m-%d %H:%M:%S %z')"
     echo "window:  last $MINUTES minutes"

@@ -370,8 +370,8 @@ struct MenuBarPopupView: View {
                         isSupportHovered = hovering
                     }
                 }
-                .accessibilityLabel("Donate to FineTune Fork")
-                .help("Donate to FineTune Fork")
+                .accessibilityLabel("Donate to FineTune Neo")
+                .help("Donate to FineTune Neo")
 
                 Spacer()
 
