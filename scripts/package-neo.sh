@@ -51,6 +51,8 @@ BUILD_NUMBER="$(git -C "$PROJECT_DIR" rev-list --count HEAD)"
 COMMIT="$(git -C "$PROJECT_DIR" rev-parse --short HEAD)"
 
 echo "==> Building $APP_NAME $VERSION (build $BUILD_NUMBER, $COMMIT), universal..."
+# The log is opened before xcodebuild creates the folder: a fresh clone has no build/ yet.
+mkdir -p "$(dirname "$OUT_DIR")"
 xcodebuild -project "$PROJECT_DIR/FineTune.xcodeproj" \
     -scheme FineTune \
     -configuration Release \

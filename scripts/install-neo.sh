@@ -53,6 +53,8 @@ if [ "$RESIGN" = no ] && [ "${SIGNING[0]}" = "CODE_SIGN_IDENTITY=-" ]; then
 fi
 
 echo "==> Building $APP_NAME (build $BUILD_NUMBER, $COMMIT)..."
+# The log is opened before xcodebuild creates the folder: a fresh clone has no build/ yet.
+mkdir -p "$BUILD_DIR"
 xcodebuild -project "$PROJECT_DIR/FineTune.xcodeproj" \
     -scheme FineTune \
     -configuration Release \
