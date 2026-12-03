@@ -68,7 +68,9 @@ final class FluidMenuBarExtraStatusItem: NSObject, NSWindowDelegate {
         self.window = window
         self.menu = menu
 
+        StatusItemAutosave.adoptAutomaticEntries(in: .standard)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.autosaveName = StatusItemAutosave.name
         statusItem.behavior = .removalAllowed
         statusItem.isVisible = foo.wrappedValue
         statusItem.button?.setAccessibilityTitle(title)

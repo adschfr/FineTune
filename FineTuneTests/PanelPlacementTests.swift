@@ -3,6 +3,7 @@
 // it gets below them.
 
 import CoreGraphics
+import Foundation
 import Testing
 @testable import FineTune
 
@@ -132,5 +133,36 @@ struct PanelPlacementFrameTests {
         #expect(!PanelPlacement.isUsableContentSize(CGSize(width: 400, height: 0)))
         #expect(!PanelPlacement.isUsableContentSize(CGSize(width: CGFloat.infinity, height: 600)))
         #expect(!PanelPlacement.isUsableContentSize(CGSize(width: 400, height: CGFloat.nan)))
+    }
+}
+
+struct StatusItemAutosaveTests {
+    @Test("A position and a removal stored for the automatic name are carried over to the item's own name")
+    func adopts() {
+        let stored: [String: Any] = [
+            "NSStatusItem Preferred Position Item-0": 412.0,
+            "NSStatusItem Visible Item-0": false,
+            "NSStatusItem Preferred Position Item-1": 99.0,
+            "volumeStep": 3
+        ]
+        let adopted = StatusItemAutosave.entriesToAdopt(from: stored)
+        #expect(adopted.count == 2)
+        #expect(adopted["NSStatusItem Preferred Position FineTuneMenuBarItem"] as? Double == 412.0)
+        #expect(adopted["NSStatusItem Visible FineTuneMenuBarItem"] as? Bool == false)
+    }
+
+    @Test("What is already stored under the item's own name wins, also on later launches")
+    func keepsOwnEntries() {
+        let stored: [String: Any] = [
+            "NSStatusItem Preferred Position Item-0": 412.0,
+            "NSStatusItem Preferred Position FineTuneMenuBarItem": 120.0
+        ]
+        #expect(StatusItemAutosave.entriesToAdopt(from: stored).isEmpty)
+    }
+
+    @Test("Without stored entries nothing is written")
+    func nothingToAdopt() {
+        #expect(StatusItemAutosave.entriesToAdopt(from: ["volumeStep": 3]).isEmpty)
+        #expect(StatusItemAutosave.entriesToAdopt(from: [:]).isEmpty)
     }
 }

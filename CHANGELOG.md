@@ -26,6 +26,7 @@ Most of this release comes from things that went wrong in daily use.
 
 ### Changed
 
+- **The menu bar icon may move once.** FineTune's icon now has a name of its own, so macOS and tools like Hidden Bar can keep track of it. On macOS 26 and later the system takes it for a new icon the first time and puts it at the left end of your icons. Hold ⌘ and drag it back to where you want it. It stays there from then on.
 - **Switching outputs is quicker.** Apps that aren't playing anything now move at once instead of waiting for a blend with nothing to blend. Leaving AirPods, the sound now cuts over instead of blending, because the blend is what made them bounce.
 
 ## 2026.11.1 (2026-11-11)

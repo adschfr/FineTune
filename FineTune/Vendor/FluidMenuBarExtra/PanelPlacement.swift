@@ -7,6 +7,7 @@
 //
 
 import CoreGraphics
+import Foundation
 
 nonisolated enum PanelPlacement {
     /// How far the status item's window may sit from the top edge of a screen and still
@@ -96,5 +97,55 @@ nonisolated enum PanelPlacement {
     /// transitions the content can report an empty or non-finite size for a moment.
     static func isUsableContentSize(_ size: CGSize) -> Bool {
         size.width.isFinite && size.height.isFinite && size.width >= 1 && size.height >= 1
+    }
+}
+
+/// The name under which the system remembers where the user put the status item.
+///
+/// Without a name of its own an item is known as "Item-0", the first item the app
+/// creates. Menu bar managers that hide or reorder items by name cannot keep hold of it
+/// (ronitsingh10/FineTune#490), and the name would change with the order of creation.
+///
+/// Where the position is kept depends on the system. Up to macOS 15 AppKit writes it to
+/// the app's own defaults ("NSStatusItem Preferred Position <name>"), and
+/// `entriesToAdopt` carries it over to the new name. On macOS 26 and later the menu bar
+/// agent of the system keeps it under "status:<bundle id>::<name>", out of the app's
+/// reach: there the item counts as new once and appears at the leading end of the items.
+nonisolated enum StatusItemAutosave {
+    static let name = "FineTuneMenuBarItem"
+    static let automaticName = "Item-0"
+    private static let prefix = "NSStatusItem "
+
+    /// What to write so that the entries of the automatically named item also exist under
+    /// `name`. Values already stored under `name` are left alone.
+    static func entriesToAdopt(from stored: [String: Any], as name: String = StatusItemAutosave.name) -> [String: Any] {
+        let suffix = " " + automaticName
+        var result: [String: Any] = [:]
+        for (key, value) in stored where key.hasPrefix(prefix) && key.hasSuffix(suffix) {
+            let newKey = String(key.dropLast(suffix.count)) + " " + name
+            if stored[newKey] == nil { result[newKey] = value }
+        }
+        return result
+    }
+
+    /// Call before the status item is created.
+    static func adoptAutomaticEntries(in defaults: UserDefaults) {
+        for (key, value) in entriesToAdopt(from: defaults.dictionaryRepresentation()) {
+            defaults.set(value, forKey: key)
+        }
+    }
+}
+
+/// How the pop-up looks.
+nonisolated enum PanelAppearance {
+    /// On macOS 26 and later the pop-up is a sheet of glass, like the system's own menus
+    /// and panels. `defaults write <bundle id> FineTunePopupGlass -bool NO` brings the
+    /// popover material of earlier versions back at the next launch, for comparing the two.
+    static let usesGlass = UserDefaults.standard.object(forKey: "FineTunePopupGlass") as? Bool ?? true
+    static let glassCornerRadius: CGFloat = 16
+
+    static var isGlass: Bool {
+        if #available(macOS 26.0, *) { return usesGlass }
+        return false
     }
 }
