@@ -18,11 +18,28 @@ is asked to quit, and an installed copy can be moved to the Trash from the same 
 ```
 
 Builds a Release, installs it to `/Applications/FineTune Neo.app` and launches it. Requires Xcode.
-With an Apple Development certificate in the keychain (a free Personal Team in Xcode is enough) the
-app is signed with it, so macOS keeps its audio capture permission across builds. Without one it is
-signed ad hoc, and the permission has to be granted again after every build. Hardened runtime stays
-off, so the embedded Sparkle framework loads. Sparkle updates are disabled, so the fork never
-replaces itself with an upstream release.
+Without a signing certificate in the keychain the app is signed ad hoc, and the audio capture
+permission has to be granted again after every build. With an Apple Development certificate (a free
+Personal Team in Xcode is enough) it is signed with that, so macOS keeps the permission across builds.
+Hardened runtime stays off, so the embedded Sparkle framework loads.
+
+## Releases and updates
+
+```bash
+./scripts/package-neo.sh
+```
+
+Builds a universal Release and writes `build/release/FineTune-Neo.dmg` and `build/release/appcast.xml`.
+Both are attached to the GitHub release tagged `v<version>`. Installed copies read
+`releases/latest/download/appcast.xml`, so a new version is offered as soon as the latest release
+carries an appcast with a higher build number. A release without that file breaks the update check.
+
+Releases are signed with a self-signed certificate named "FineTune Neo Release", not ad hoc. macOS ties
+the permissions to the certificate instead of one build's hash, so they survive updates. The
+certificate names nobody; a personal Apple Development certificate would publish its owner's name with
+every download. The update itself is signed with Sparkle's EdDSA key, whose public half is in
+`Info.plist`. Both private keys exist only on the maintainer's Mac, and `scripts/signing.sh` holds the
+details. The app is not notarized, so macOS still asks to allow the first launch.
 
 ```bash
 ./scripts/test.sh

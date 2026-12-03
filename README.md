@@ -125,13 +125,13 @@ The full list with issue numbers is in [FORK.md](FORK.md), the changes per relea
 
 1. Download [FineTune-Neo.dmg](https://github.com/adschfr/FineTune-Neo/releases/latest/download/FineTune-Neo.dmg), open it and drag **FineTune Neo** to Applications.
 2. The app is not notarized by Apple, so macOS blocks the first launch. Open it once and click **Done**. Then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. In Terminal, this does the same: `xattr -dr com.apple.quarantine "/Applications/FineTune Neo.app"`
-3. Grant **Screen & System Audio Recording** when asked. The app is signed ad hoc, so macOS asks again after each update.
+3. Grant **Screen & System Audio Recording** when asked. You do this once, updates keep the permission.
 4. Click the FineTune icon in your menu bar. Apps playing audio appear automatically.
 
 Good to know:
 
 - Neo installs next to the original FineTune and keeps its own settings. Don't run the two at the same time, though: both would process the same apps.
-- There are no automatic updates. To hear about new versions, watch the repository for releases (**Watch → Custom → Releases**).
+- Neo updates itself if you let it. It asks on the second launch whether to check for new versions, and **Settings → Updates** has the switch and a **Check Now** button.
 - The Homebrew cask `finetune` installs the original, not Neo.
 
 ### Coming from FineTune Fork
