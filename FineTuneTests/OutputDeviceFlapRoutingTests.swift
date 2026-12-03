@@ -118,7 +118,7 @@ struct OutputDeviceFlapRoutingTests {
         fix.reconnectTV()
 
         // Checked right after the passes: the grace period that ends 2 s after the reconnect
-        // can heal the routing in this setup, which it did not do on the user's Mac.
+        // can heal the routing in this setup and would hide a pass that went wrong.
         await fix.engine.waitForRoutingPasses()
         for app in apps {
             #expect(fix.currentTap(for: app)?.currentDeviceUIDs == [fix.tv.uid], "\(app.name)")
