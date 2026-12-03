@@ -8,6 +8,25 @@ import Foundation
 import Testing
 @testable import FineTune
 
+@Suite("MenuBarScrollVolume: finding the status bar windows")
+struct MenuBarScrollVolumeWindowScanTests {
+    @Test("With no window known, every event looks for them")
+    func scansWhileNoneIsKnown() {
+        #expect(MenuBarScrollVolumeController.needsWindowScan(known: 0, lastScan: 100, now: 100))
+    }
+
+    @Test("Known windows are trusted for a moment, so not every scroll event searches")
+    func trustsTheListBriefly() {
+        #expect(!MenuBarScrollVolumeController.needsWindowScan(known: 1, lastScan: 100, now: 100.5))
+    }
+
+    @Test("After the interval a known list is looked up again")
+    func scansAgainAfterTheInterval() {
+        let later = 100 + MenuBarScrollVolumeController.windowScanInterval
+        #expect(MenuBarScrollVolumeController.needsWindowScan(known: 1, lastScan: 100, now: later))
+    }
+}
+
 @Suite("MenuBarScrollVolume — step mapping")
 struct MenuBarScrollVolumeMappingTests {
     private func next(

@@ -145,6 +145,7 @@ final class MenuBarScrollVolumeController {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var statusBarWindows: [WeakWindow] = []
+    private var lastWindowScan: TimeInterval = 0
     private var sequenceGate = ScrollSequenceGate()
     private var riseLimiter = VolumeRiseLimiter()
     private var lastLogTime: TimeInterval = 0
@@ -201,7 +202,7 @@ final class MenuBarScrollVolumeController {
     private func handle(_ event: NSEvent, source: String) -> Bool {
         guard settings.appSettings.scrollOnMenuBarIconEnabled else { return false }
         let now = ProcessInfo.processInfo.systemUptime
-        let overIcon = Self.contains(NSEvent.mouseLocation, in: statusItemFrames())
+        let overIcon = Self.contains(NSEvent.mouseLocation, in: statusItemFrames(now: now))
         // Every event feeds the gate, also those elsewhere: it has to know where a scroll began.
         let admitted = sequenceGate.admits(
             hasGesturePhase: event.phase != [],
@@ -231,14 +232,26 @@ final class MenuBarScrollVolumeController {
 
     /// Screen frames of the status bar windows that show FineTune's item. FineTune owns a
     /// single status item; with separate Spaces per display macOS adds one window per display.
-    private func statusItemFrames() -> [NSRect] {
+    private func statusItemFrames(now: TimeInterval) -> [NSRect] {
         statusBarWindows.removeAll { $0.window == nil }
-        if statusBarWindows.isEmpty {
+        if Self.needsWindowScan(known: statusBarWindows.count, lastScan: lastWindowScan, now: now) {
+            lastWindowScan = now
             statusBarWindows = NSApp.windows
                 .filter { Self.isStatusBarWindow($0) }
                 .map { WeakWindow(window: $0) }
         }
         return statusBarWindows.compactMap { $0.window?.frame }
+    }
+
+    /// How long a list of status bar windows is trusted. A display that is connected while
+    /// the app runs brings a status bar window of its own, and nothing announces it.
+    nonisolated static let windowScanInterval: TimeInterval = 2
+
+    /// Whether to look for the status bar windows again: when none is known, and every
+    /// couple of seconds while scrolling, so a new display's menu bar is found without a
+    /// relaunch. Every scroll event on the Mac passes here, hence not on each one.
+    nonisolated static func needsWindowScan(known: Int, lastScan: TimeInterval, now: TimeInterval) -> Bool {
+        known == 0 || now - lastScan >= windowScanInterval
     }
 
     static func isStatusBarWindow(_ window: NSWindow?) -> Bool {
