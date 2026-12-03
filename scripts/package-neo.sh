@@ -92,9 +92,12 @@ mkdir -p "$OUT_DIR"
 hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -format UDZO -ov "$DMG" >/dev/null
 
 echo "==> Writing the appcast..."
-# The release notes are this version's section of the changelog.
+# The release notes are this version's section of the changelog, without its pictures:
+# they sit on lines of their own, and the update window is for reading, not for loading
+# images from the network.
 awk -v version="$VERSION" '
     /^## / { printing = (index($0, "## " version) == 1); next }
+    /<picture>|<img / { next }
     printing { print }
 ' "$PROJECT_DIR/CHANGELOG.md" > "$OUT_DIR/FineTune-Neo.md"
 if [ ! -s "$OUT_DIR/FineTune-Neo.md" ]; then
