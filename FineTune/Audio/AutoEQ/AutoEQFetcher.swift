@@ -24,8 +24,7 @@ final class AutoEQFetcher {
     // MARK: - Cache Paths
 
     private static var cacheDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("FineTune")
+        AppDataDirectory.url
     }
 
     private static var catalogCacheURL: URL {

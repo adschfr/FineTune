@@ -8,11 +8,9 @@ nonisolated final class AutoEQProfileLoader {
 
     private let importDirectory: URL
 
-    /// `directory` replaces `~/Library/Application Support/FineTune/AutoEQ` (tests).
+    /// `directory` replaces the `AutoEQ` folder in `AppDataDirectory` (tests).
     init(directory: URL? = nil) {
-        importDirectory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("FineTune")
-            .appendingPathComponent("AutoEQ")
+        importDirectory = directory ?? AppDataDirectory.url.appendingPathComponent("AutoEQ")
     }
 
     // MARK: - Imported Profiles

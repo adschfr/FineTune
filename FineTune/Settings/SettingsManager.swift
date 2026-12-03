@@ -262,7 +262,7 @@ final class SettingsManager {
     /// A custom `directory` makes an isolated instance. Unless a controller is passed, it
     /// does not touch the login item, so tests cannot register or remove the host app.
     init(directory: URL? = nil, launchAtLogin: (any LaunchAtLoginControlling)? = nil) {
-        let baseDir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appendingPathComponent("FineTune")
+        let baseDir = directory ?? AppDataDirectory.url
         self.settingsURL = baseDir.appendingPathComponent("settings.json")
         self.launchAtLogin = launchAtLogin ?? (directory == nil ? SystemLaunchAtLogin() : NoLaunchAtLogin())
         self.settings = Settings()

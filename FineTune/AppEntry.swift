@@ -11,6 +11,8 @@ enum AppEntry {
         if TestHost.isActive {
             TestHostApp.main()
         } else {
+            // Before anything reads settings, stored shortcuts or the pop-up's switches.
+            ForkDataAdoption.run()
             FineTuneApp.main()
         }
     }
