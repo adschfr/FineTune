@@ -94,6 +94,32 @@ final class AccessibilityPermissionService: AccessibilityTrustProviding {
         return AXIsProcessTrustedWithOptions(options)
     }
 
+    // MARK: Asking at launch
+
+    nonisolated static let askedAtLaunchKey = "AccessibilityAskedAtLaunch"
+
+    /// Whether to bring up the system's Accessibility dialog at launch: only while a
+    /// feature that needs it is switched on, the permission is missing, and the app
+    /// has not asked before. A user who declined is not asked again; the strip under
+    /// Settings → Shortcuts stays as the way back.
+    nonisolated static func shouldAskAtLaunch(featureEnabled: Bool, isTrusted: Bool, askedBefore: Bool) -> Bool {
+        featureEnabled && !isTrusted && !askedBefore
+    }
+
+    /// Media keys are on by default and do nothing without Accessibility. Without this
+    /// a new install, or one that macOS takes for new after the rename, would leave the
+    /// keys dead with no word about why.
+    func askAtLaunchOnce(featureEnabled: Bool, defaults: UserDefaults = .standard) {
+        guard Self.shouldAskAtLaunch(
+            featureEnabled: featureEnabled,
+            isTrusted: isTrusted,
+            askedBefore: defaults.bool(forKey: Self.askedAtLaunchKey)
+        ) else { return }
+        defaults.set(true, forKey: Self.askedAtLaunchKey)
+        logger.notice("Media keys are on without Accessibility, asking once")
+        promptForTrust()
+    }
+
     func openSystemSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
             return

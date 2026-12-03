@@ -233,6 +233,7 @@ struct FineTuneApp: App {
         }
         accessibilityService.start()
         monitor.reconcile()
+        accessibilityService.askAtLaunchOnce(featureEnabled: settings.appSettings.mediaKeyControlEnabled)
 
         // Global hotkeys (KeyboardShortcuts SPM, Carbon-backed; no Accessibility
         // permission required for the hotkey itself). Registry start() is deferred
