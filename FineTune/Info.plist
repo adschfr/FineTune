@@ -13,11 +13,9 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>FineTune uses Bluetooth to connect paired audio devices from the menu bar.</string>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/ronitsingh10/FineTune/main/appcast.xml</string>
+	<string>https://github.com/adschfr/FineTune-Neo/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>xExSoQmCLDCez0KyhZ9EM9PdOZFZgyX/+VF+OVrpIlo=</string>
-	<key>SUEnableAutomaticChecks</key>
-	<false/>
+	<string>4J12pLaBQq5roDwJ6t/IJKlbrwRuBgdXV2nbJsUkapU=</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>CFBundleURLTypes</key>

@@ -5,17 +5,20 @@ set -euo pipefail
 # previous install. FineTune Fork, its name until 2026.11.1, is not touched: FineTune Neo
 # asks at launch to quit it and offers to move it to the Trash.
 #
-# Signing: with a valid "Apple Development" identity in the keychain (a free Personal
-# Team in Xcode is enough) the app is signed with it. Its designated requirement then
-# names the certificate instead of the build's hash, so macOS keeps the audio-capture
-# and Accessibility permissions across builds. Without one it falls back to an ad-hoc
-# signature, and those permissions have to be granted again after every build.
+# Signing, in this order: the "FineTune Neo Release" certificate the releases carry (see
+# signing.sh), so a local build and a downloaded release share their permissions. Without
+# it a valid "Apple Development" identity (a free Personal Team in Xcode is enough). Both
+# give the app a requirement that names the certificate instead of the build's hash, so
+# macOS keeps the audio-capture and Accessibility permissions across builds. Without
+# either it falls back to an ad-hoc signature, and those permissions have to be granted
+# again after every build.
 #
 # Hardened runtime stays off: an ad-hoc signature has no Team ID, so library
 # validation would reject the embedded Sparkle.framework at launch.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/signing.sh"
 BUILD_DIR="$PROJECT_DIR/build"
 APP_NAME="FineTune Neo"
 DEST="/Applications/$APP_NAME.app"
@@ -31,8 +34,12 @@ COMMIT="$(git -C "$PROJECT_DIR" rev-parse --short HEAD)"
 
 # The Team ID is read from the certificate, so it never has to be stored in the repository
 SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=)
+RESIGN=no
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)"
-if [ -n "$IDENTITY" ]; then
+if has_release_identity; then
+    RESIGN=yes
+    echo "==> Signing with the $RELEASE_IDENTITY certificate"
+elif [ -n "$IDENTITY" ]; then
     TEAM_ID="$(security find-certificate -c "$IDENTITY" -p 2>/dev/null \
         | openssl x509 -noout -subject -nameopt multiline 2>/dev/null \
         | sed -n 's/^ *organizationalUnitName *= *//p' | head -1)"
@@ -41,7 +48,7 @@ if [ -n "$IDENTITY" ]; then
         echo "==> Signing with the Apple Development certificate (team $TEAM_ID)"
     fi
 fi
-if [ "${SIGNING[0]}" = "CODE_SIGN_IDENTITY=-" ]; then
+if [ "$RESIGN" = no ] && [ "${SIGNING[0]}" = "CODE_SIGN_IDENTITY=-" ]; then
     echo "==> No valid Apple Development certificate, signing ad hoc (permissions must be granted again)"
 fi
 
@@ -74,6 +81,9 @@ done
 echo "==> Installing to $DEST..."
 rm -rf "$DEST"
 ditto "$BUILD_DIR/Build/Products/Release/FineTune.app" "$DEST"
+if [ "$RESIGN" = yes ]; then
+    sign_with_release_identity "$DEST"
+fi
 
 echo "==> Launching..."
 open "$DEST"

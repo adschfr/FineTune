@@ -2,11 +2,13 @@
 import Foundation
 import Combine
 import Sparkle
+import os
 
 /// Manages app updates via Sparkle
 @MainActor
 final class UpdateManager: NSObject, ObservableObject {
     private let updaterController: SPUStandardUpdaterController
+    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.finetuneapp.FineTune", category: "UpdateManager")
 
     @Published var canCheckForUpdates = false
 
@@ -19,8 +21,15 @@ final class UpdateManager: NSObject, ObservableObject {
         )
         super.init()
 
-        // Fork build: the updater is never started, so Sparkle neither checks the upstream
-        // appcast nor replaces this build with an upstream release. canCheckForUpdates stays false.
+        // FineTune Neo has a feed and a signing key of its own (Info.plist), so an update
+        // can only ever be a FineTune Neo release. Whether it checks on its own is the
+        // user's choice: Sparkle asks once, on the second launch, and the switch is under
+        // Settings → Updates.
+        do {
+            try updaterController.updater.start()
+        } catch {
+            logger.error("Could not start the updater: \(error.localizedDescription, privacy: .public)")
+        }
 
         // Observe when updates can be checked
         updaterController.updater.publisher(for: \.canCheckForUpdates)
