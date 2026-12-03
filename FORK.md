@@ -59,13 +59,13 @@ about half a day. The files hold app and device names, so remove those before sh
 
 ## Fixes in this fork
 
-- **No full-volume blast when playback starts** (#170, #268, #273, #455). Taps use `CATapMuted`, so
-  audio that starts before the IO proc runs is held back instead of playing unprocessed. Taps of silent
+- **Audio is held back until its tap runs** (#170, #268, #273, #455). Taps use `CATapMuted`, so
+  audio that starts before the IO proc runs does not play unprocessed. Taps of silent
   apps are kept and their IO proc is stopped after 10 s, then restarted when the app plays again,
   instead of being rebuilt from scratch.
-- **No full-scale burst when a playing app moves to a software-volume output.** Apps that follow the
-  default used a tap bound to one device, which mutes the app on that device only; after a default
-  change the app reached the new output ahead of its tap. While a software-volume output is connected
+- **Playing apps that move to a software-volume output.** Apps that follow the default used a tap
+  bound to one device, which mutes the app on that device only; after a default change the app
+  reached the new output ahead of its tap and played at full scale. While a software-volume output is connected
   or known, every app gets the process-wide tap. The destination's gain is handed to the tap before the
   switch, and a routing pass moves audible apps first.
 - **Suspended taps change devices without running IO.** A device switch used to restart a suspended
@@ -94,10 +94,10 @@ about half a day. The files hold app and device names, so remove those before sh
 - **Mac can sleep while nothing plays** (#465). Suspended taps do not hold the output device running.
 - **New helper processes are covered** (#248, #373). When an app starts another audio process
   (a new browser tab, `afplay` in a terminal, Spotify video), the existing tap is updated in place.
-- **Promoted tap no longer stays silent after a device switch** (#461).
+- **A promoted tap plays after a device switch** (#461).
 - **Suspended taps resume within milliseconds.** On macOS 27.2 a running process posts no IsRunning
   change when it starts output, so the monitor also listens to its output-scope Devices list.
-- **Short output dropouts no longer strand apps on the fallback.** Device-switch passes run one at a
+- **Apps return from the fallback after a short output dropout.** Device-switch passes run one at a
   time and read the routing per tap when they reach it.
 - **An output whose display is switched off counts as disconnected.** A display disabled in macOS keeps
   its audio device in Core Audio and stays the default output. FineTune matches the audio device to the
@@ -107,7 +107,7 @@ about half a day. The files hold app and device names, so remove those before sh
   restart. The Class of Device decides first, without a lookup; the records are only asked for a device
   whose class does not say audio output. See the follow-up to #438.
 - **System sounds keep following the default across a dropout.**
-- **No full volume on a software-volume display after it powers back on** (#375).
+- **A software-volume display keeps its volume after it powers back on** (#375).
 - **Other macOS users keep their sound** while FineTune runs in one session (#418).
 - **System Settings panes are not listed as apps** (#427).
 - Call passthrough (#413) is not applied while an output without hardware volume is connected. An

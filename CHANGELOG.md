@@ -4,45 +4,45 @@ FineTune Neo versions follow YEAR.MONTH.N: the year and month of the release, th
 
 ## 2026.12.0 (2026-12-03)
 
-Most of this release comes from things that went wrong in daily use. And the app has a new name.
+This release has fixes, a few additions and a new name for the app.
 
 ### FineTune Fork is now FineTune Neo
 
-Same app, clearer name, and an icon of its own, so it's easier to tell apart from the original. Three things to know when you update:
+The app is the same. It has a new name and its own icon, so it is easier to tell apart from the original. When you update:
 
 - **Your settings come along.** Neo copies them on its first launch. From then on it keeps them in a folder of its own, apart from the original FineTune.
 - **macOS takes Neo for a new app.** It asks for the audio permission once more, and for Accessibility if you use the media keys. **Launch at Login** needs to be switched on again too. That should be the last time. Neo now has a fixed signature, so updates keep your permissions. If macOS asks again after an update, please tell me.
-- **The old app can go.** Neo asks to quit FineTune Fork if it's still open and offers to move it to the Trash.
+- **The old app can be removed.** Neo asks to quit FineTune Fork if it's still open and offers to move it to the Trash.
 
 ### Fixed
 
 These are the cases I ran into myself or was told about. I looked into each of them and changed what caused it. If one still shows up on your Mac, or something else does, please [open an issue](https://github.com/adschfr/FineTune-Neo/issues). I'm glad to hear about it.
 
-- **A loud burst when sound moved to a TV.** If your TV or monitor has no volume control of its own, FineTune is the only thing between you and full volume. When sound moved there while it was playing, it could hit at full level for a split second. Every app is now muted on all outputs first and starts on the new one at that output's volume.
+- **A loud burst when sound moved to a TV.** If your TV or monitor has no volume control of its own, FineTune is the only volume control. When sound moved there while it was playing, it could play at full level for a moment. Every app is now muted on all outputs first and starts on the new one at that output's volume.
 - **Silence when a TV accepted sound but played none.** This can happen over HDMI. FineTune used to keep trying for hours: every app stayed silent, and anything that made a sound hung for ten seconds. It now checks the output itself, moves on to the next one in your priority list after about half a minute, and tells you so in the output list. It comes back on its own once the output works again.
   <br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/stalled-notice-dark.png"><img src="assets/stalled-notice-light.png" alt="The note in the output list: Living Room TV Is Not Playing Sound" width="352"></picture>
 - **The pop-up opening in the wrong place after launch.** On some setups, mostly with several or very wide displays, the pop-up could open at the bottom left of the screen or out of sight after FineTune started. The piece of code behind the pop-up asked where the icon was before macOS had decided. That code came from a project that is no longer maintained, so it now lives in FineTune itself, with this fixed at the source. I can't reproduce the bug on my own desk, so if you were affected, I'd like to hear whether it's gone.
 - **Calls at full level on a TV.** FineTune leaves call apps alone during a call so that echo cancelling keeps working. With a TV or monitor that has no volume of its own, that could let a Teams call play at full level and ignore the volume keys, depending on which speaker Teams had picked. While such an output is connected, calls now go through FineTune like everything else.
 - **The volume keys ask for their permission.** They need Accessibility to work, and until now FineTune only said so in a corner of the settings. On a new install the keys just did nothing. Now macOS asks once at launch.
 - **Shortcut fields that took no keys.** On macOS 26 and later the shortcut fields under Settings → Shortcuts often looked selected but took no keys, and all you got was the system beep. The library behind them had fallen behind the system. It's up to date now.
-- **AirPods being grabbed back from your iPhone.** When AirPods hopped over to an iPhone, the Mac took them right back, because FineTune kept touching them a moment longer than it should. That part is fixed. Picking another output on the Mac while the AirPods are in your ears is only half solved: FineTune shouldn't cause the bounce back any more, but macOS still can. That one is on the list. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune-Neo/pull/1).
+- **AirPods switching back from an iPhone to the Mac.** When AirPods switched to an iPhone, the Mac took them back, because FineTune kept using them for a moment. That part is fixed. Picking another output on the Mac while the AirPods are in your ears is partly fixed: FineTune should no longer cause the switch back, but macOS still can. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune-Neo/pull/1).
 
 ### Added
 
 - **Updates from inside the app.** Neo can now look for new versions and install them. It asks once whether it should check on its own, and you'll find the switch and a **Check Now** button under Settings → Updates.
-- **Switch outputs the way you switch apps.** Give **Switch Audio Device** a shortcut under Settings → Shortcuts and a small switcher opens right at your pointer, wherever that is on screen. It works like ⌘Tab: hold the modifier keys, press the key again to move on, let go to switch. One quick press takes you back to the output you used before, so two outputs are a single tap apart. Arrow down gets you to the microphones, and the pointer works too. It's yours to set up at the top of the Shortcuts tab: open it at the pointer or in the middle of the screen, with or without microphones, and untick the devices you never switch to.
+- **A switcher for outputs.** Give **Switch Audio Device** a shortcut under Settings → Shortcuts and a small switcher opens right at your pointer, wherever that is on screen. It works like ⌘Tab: hold the modifier keys, press the key again to move on, let go to switch. One quick press takes you back to the output you used before. Arrow down gets you to the microphones, and the pointer works too. The options are at the top of the Shortcuts tab: open it at the pointer or in the middle of the screen, with or without microphones, and untick the devices you never switch to.
   <br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/switcher-dark.png"><img src="assets/switcher-light.png" alt="The output switcher with three outputs and three microphones" width="384"></picture>
 - **A shortcut for the settings.** **Open FineTune Settings** under Settings → Shortcuts opens the settings window from anywhere.
-- **A warning when two shortcuts collide.** If you record a shortcut another FineTune action already has, FineTune tells you which one instead of quietly letting both fire. It can't see the shortcuts of other apps, though; macOS doesn't share those.
+- **A warning when two shortcuts collide.** If you record a shortcut another FineTune action already has, FineTune tells you which one instead of letting both fire. It can't see the shortcuts of other apps.
 - **The speaker icon follows the volume.** With the icon style **Speaker**, the waves fill smoothly with the volume instead of jumping between four pictures. It can show the microphone too, or both, under Settings → General → **Level Shown**.
   <br><picture><source media="(prefers-color-scheme: dark)" srcset="assets/menubar-levels-dark.png"><img src="assets/menubar-levels-light.png" alt="The speaker icon in the menu bar at several volume levels, muted, and next to the microphone" width="496"></picture>
-- **Scroll over the menu bar icon to change the volume**, if you like that sort of thing. It's off until you turn it on under Settings → General → **Scroll to Change Volume**. It only reacts to a scroll that starts on the icon, so a page scroll that drifts up there won't touch your volume. And however hard you swipe, it gets louder no faster than holding the volume key would, so your ears get a say. If you'd rather have it your way, two switches right below let you turn that limit off or reverse the direction. Idea from [ronitsingh10/FineTune#492](https://github.com/ronitsingh10/FineTune/issues/492).
+- **Scroll over the menu bar icon to change the volume.** It's off by default. The switch is under Settings → General → **Scroll to Change Volume**. Only a scroll that starts on the icon counts, so a page scroll that drifts up there doesn't change the volume. The volume rises no faster than with the volume key held. Two switches below it turn that limit off or reverse the direction. Idea from [ronitsingh10/FineTune#492](https://github.com/ronitsingh10/FineTune/issues/492).
 
 ### Changed
 
-- **The pop-up is glass now.** On macOS 26 and later the pop-up uses the same glass as the system's own menus and panels, so what's behind it shows through in colour instead of a milky grey. On earlier versions it looks as before.
+- **The pop-up uses glass.** On macOS 26 and later the pop-up uses the same glass as the system's menus and panels, so what's behind it shows through in colour instead of grey. On earlier versions it looks as before.
 - **The menu bar icon may move once.** FineTune's icon now has a name of its own, so macOS and tools like Hidden Bar can keep track of it. On macOS 26 and later the system takes it for a new icon the first time and puts it at the left end of your icons. Hold ⌘ and drag it back to where you want it. It stays there from then on.
-- **Switching outputs is quicker.** Apps that aren't playing anything now move at once instead of waiting for a blend with nothing to blend. Leaving AirPods, the sound now cuts over instead of blending, because the blend is what made them bounce.
+- **Switching outputs is quicker.** Apps that aren't playing anything now move at once, without a crossfade. Leaving AirPods, the sound now cuts over instead of crossfading, because the crossfade made them switch back.
 
 ## 2026.11.1 (2026-11-11)
 

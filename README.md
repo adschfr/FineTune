@@ -30,9 +30,9 @@
 
 FineTune Neo sits in your menu bar and gives every app its own volume. Turn the call up and the music down, send one app to your headphones and another to the speakers, and shape the sound with an EQ. It's free and open source.
 
-Neo started as a fork of [FineTune](https://github.com/ronitsingh10/FineTune) by Ronit Singh, and I'm grateful for his work. I began changing it because of my TV. It has no volume control of its own, so FineTune is the only thing between me and full volume, and every so often a video started at exactly that. Fixing it led to the next thing, and the one after that. Neo is where all of it ended up.
+Neo is a fork of [FineTune](https://github.com/ronitsingh10/FineTune) by Ronit Singh. I started it because my TV has no volume control of its own, and with the original a video sometimes started at full volume. Most changes since then are fixes for setups like that.
 
-> FineTune Neo was called FineTune Fork until 2026.11.1. Same app, clearer name.
+> Until 2026.11.1 the app was called FineTune Fork.
 
 ## What it does
 
@@ -107,16 +107,16 @@ Neo started as a fork of [FineTune](https://github.com/ronitsingh10/FineTune) by
 
 ## What Neo does differently
 
-Neo is based on FineTune 1.9.0 and keeps all of its features. Most of what's different is underneath, in the places where sound used to slip through or get stuck:
+Neo is based on FineTune 1.9.0 and keeps its features. Most differences are fixes:
 
-- **No full-volume blast when playback starts.** Audio that starts before FineTune processes it is held back instead of playing unprocessed.
-- **Your Mac can sleep while nothing plays.** Silent apps keep their tap, but it stops running after 10 seconds and starts again within milliseconds when the app plays.
-- **Short output dropouts are handled.** A TV that drops off HDMI for a moment no longer leaves apps or system sounds on the MacBook speakers.
-- **A switched-off screen gives up the sound.** A TV or monitor that is disabled in macOS while its cable stays plugged in counts as disconnected, so apps move to your next output and return when the screen is back.
-- **A dead output doesn't take your sound down with it.** If a TV accepts sound and plays none of it, Neo moves on to the next output and comes back once it works again.
-- **New helper processes are covered.** A new browser tab or a sound played from Terminal joins the app's existing tap.
-- **Safer on outputs without their own volume.** No full volume after a display powers back on, and calls stay under your volume there too.
-- **Over 20 open pull requests from the original are merged**, among them AirPlay selection, Bluetooth fixes, output format changes and the HUD over full-screen apps.
+- **The start of playback.** Audio that starts before FineTune processes it is held back instead of playing unprocessed.
+- **Sleep while nothing plays.** The Mac can go to sleep. Silent apps keep their tap, but it stops running after 10 seconds and starts again within milliseconds when the app plays.
+- **Short output dropouts.** When a TV drops off HDMI for a moment, apps and system sounds go back to it afterwards instead of staying on the MacBook speakers.
+- **Displays that are switched off.** A TV or monitor that is disabled in macOS while its cable stays plugged in counts as disconnected. Apps move to the next output and return when the screen is back.
+- **Outputs that accept sound and play none.** If a TV accepts sound and plays none of it, Neo moves to the next output and returns once the TV works again.
+- **New helper processes.** A new browser tab or a sound played from Terminal joins the app's existing tap.
+- **Outputs without their own volume.** A display keeps its volume after it powers back on, and calls follow that volume too.
+- **Merged pull requests.** Over 20 open pull requests from the original, among them AirPlay selection, Bluetooth fixes, output format changes and the HUD over full-screen apps.
 - **Tests for the audio lifecycle.** They run without touching your settings, permissions or the installed app.
 
 The full list with issue numbers is in [FORK.md](FORK.md), the changes per release in [CHANGELOG.md](CHANGELOG.md).
