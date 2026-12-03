@@ -1,106 +1,112 @@
 {
-  "fill" : {
-    "automatic-gradient" : "extended-srgb:0.00000,0.53333,1.00000,1.00000"
-  },
-  "groups" : [
+  "fill-specializations": [
     {
-      "layers" : [
-        {
-          "fill" : "none",
-          "image-name" : "Subtract 3.svg",
-          "name" : "Subtract 3",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              -16.41959461471788,
-              -0.0030023207211797853
-            ]
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.98431,0.97255,0.94902,1.00000",
+          "extended-srgb:0.86275,0.83922,0.79608,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0.0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1.0
           }
-        },
-        {
-          "fill" : "none",
-          "glass" : true,
-          "image-name" : "Subtract-1 2.svg",
-          "name" : "Subtract-1 2",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              32.47826045871102,
-              0
-            ]
-          }
-        },
-        {
-          "fill" : "none",
-          "image-name" : "Rectangle 5 3.svg",
-          "name" : "Rectangle 5 3",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              376.6284053852821,
-              195.74937202171122
-            ]
-          }
-        },
-        {
-          "fill" : "none",
-          "image-name" : "Rectangle 4 3.svg",
-          "name" : "Rectangle 4 3",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              290.1764797444507,
-              195.74937202171122
-            ]
-          }
-        },
-        {
-          "fill" : "none",
-          "image-name" : "Rectangle 3 3.svg",
-          "name" : "Rectangle 3 3",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              196.25619405010457,
-              195.74937202171122
-            ]
-          }
-        },
-        {
-          "fill" : "none",
-          "image-name" : "Rectangle 2 3.svg",
-          "name" : "Rectangle 2 3",
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              100.97826045871102,
-              272.14191437946647
-            ]
-          }
-        },
-        {
-          "blend-mode" : "normal",
-          "fill" : "automatic",
-          "glass" : true,
-          "image-name" : "Rectangle 1 3.svg",
-          "name" : "Rectangle 1 3"
         }
-      ],
-      "name" : "pp",
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-srgb:0.23137,0.21176,0.19608,1.00000",
+          "extended-srgb:0.07451,0.06667,0.06275,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0.0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1.0
+          }
+        }
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
+  "groups": [
+    {
+      "name": "cap",
+      "layers": [
+        {
+          "name": "cap",
+          "image-name": "cap.svg",
+          "glass": true,
+          "fill": "automatic"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.7
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "cone",
+      "layers": [
+        {
+          "name": "cone",
+          "image-name": "cone.svg",
+          "glass": true,
+          "fill": "automatic"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "basket",
+      "layers": [
+        {
+          "name": "roll",
+          "image-name": "roll.svg",
+          "glass": false,
+          "fill": "automatic"
+        },
+        {
+          "name": "surround",
+          "image-name": "surround.svg",
+          "glass": true,
+          "fill": "automatic"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
       "watchOS"
     ],
-    "squares" : "shared"
+    "squares": "shared"
   }
 }
