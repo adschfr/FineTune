@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Builds FineTune Neo and installs it as "/Applications/FineTune Neo.app", replacing a
-# previous install. FineTune Fork, its name until 2026.11.1, is asked to quit so the two
-# never process the same apps at once; its app bundle is left for you to remove.
+# previous install. FineTune Fork, its name until 2026.11.1, is not touched: FineTune Neo
+# asks at launch to quit it and offers to move it to the Trash.
 #
 # Signing: with a valid "Apple Development" identity in the keychain (a free Personal
 # Team in Xcode is enough) the app is signed with it. Its designated requirement then
@@ -18,7 +18,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_DIR/build"
 APP_NAME="FineTune Neo"
-OLD_APP="/Applications/FineTune Fork.app"
 DEST="/Applications/$APP_NAME.app"
 VERSION="$(tr -d '[:space:]' < "$PROJECT_DIR/VERSION")"
 
@@ -65,13 +64,10 @@ xcodebuild -project "$PROJECT_DIR/FineTune.xcodeproj" \
     }
 
 echo "==> Quitting the running app..."
+# A FineTune Fork that is still open is left alone: FineTune Neo asks about it at launch.
 osascript -e 'tell application id "com.adschfr.FineTuneNeo" to quit' 2>/dev/null || true
-if pgrep -f "$OLD_APP/Contents/MacOS/FineTune" >/dev/null; then
-    osascript -e 'tell application id "com.adschfr.FineTuneFork" to quit' 2>/dev/null || true
-fi
 for _ in $(seq 1 20); do
-    pgrep -f "$DEST/Contents/MacOS/FineTune" >/dev/null \
-        || pgrep -f "$OLD_APP/Contents/MacOS/FineTune" >/dev/null || break
+    pgrep -f "$DEST/Contents/MacOS/FineTune" >/dev/null || break
     sleep 0.25
 done
 
@@ -82,6 +78,3 @@ ditto "$BUILD_DIR/Build/Products/Release/FineTune.app" "$DEST"
 echo "==> Launching..."
 open "$DEST"
 echo "Done: $APP_NAME $VERSION ($BUILD_NUMBER, $COMMIT)"
-if [ -d "$OLD_APP" ]; then
-    echo "Note: $OLD_APP is still installed. Move it to the Trash so it cannot start next to $APP_NAME."
-fi
