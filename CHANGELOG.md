@@ -1,10 +1,18 @@
 # Changelog
 
-FineTune Fork versions follow YEAR.MONTH.N: the year and month of the release, then a running number within that month starting at 0. The current version is in [VERSION](VERSION). The first fork release was 1.9.0-fork.1, based on FineTune 1.9.0 by Ronit Singh.
+FineTune Neo versions follow YEAR.MONTH.N: the year and month of the release, then a running number within that month starting at 0. The current version is in [VERSION](VERSION). Until 2026.11.1 the app was called FineTune Fork. Its first release was 1.9.0-fork.1, based on FineTune 1.9.0 by Ronit Singh.
 
 ## 2026.12.0 (unreleased)
 
-Most of this release comes from things that went wrong in daily use.
+Most of this release comes from things that went wrong in daily use. And the app has a new name.
+
+### FineTune Fork is now FineTune Neo
+
+Same app, clearer name, and an icon of its own, so nobody takes it for the original any more. Three things to know when you update:
+
+- **Your settings come along.** Neo copies them on its first launch. From then on it keeps them in a folder of its own, apart from the original FineTune.
+- **macOS takes Neo for a new app.** It asks for the audio permission once more, and for Accessibility if you use the media keys. **Launch at Login** needs to be switched on again too.
+- **The old app can go.** Neo asks to quit FineTune Fork if it's still open and offers to move it to the Trash.
 
 ### Fixed
 
@@ -13,7 +21,7 @@ Most of this release comes from things that went wrong in daily use.
 - **The pop-up opens under the icon, also right after launch.** On some setups, mostly with several or very wide displays, the pop-up could open at the bottom left of the screen or out of sight after FineTune started. The piece of code behind the pop-up asked where the icon was before macOS had decided. That code came from a project that is no longer maintained, so it now lives in FineTune itself, with this fixed at the source. I can't reproduce the bug on my own desk, so if you were affected, I'd like to hear whether it's gone.
 - **Calls stay under your volume while a TV is connected.** FineTune leaves call apps alone during a call so that echo cancelling keeps working. With a TV or monitor that has no volume of its own, that could let a Teams call play at full level and ignore the volume keys, depending on which speaker Teams had picked. While such an output is connected, calls now go through FineTune like everything else.
 - **Recording a shortcut works on the first try again.** On macOS 26 and later the shortcut fields under Settings → Shortcuts often looked selected but took no keys, and all you got was the system beep. The library behind them had fallen behind the system. It's up to date now.
-- **AirPods stay where you send them.** When AirPods hopped over to an iPhone, the Mac grabbed them right back. And picking another output while music played bounced back to the AirPods. Both were FineTune's doing, because it kept touching the AirPods a moment longer than it should. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune/pull/1).
+- **AirPods are no longer grabbed back from your iPhone.** When AirPods hopped over to an iPhone, the Mac took them right back, because FineTune kept touching them a moment longer than it should. Picking another output on the Mac while the AirPods are in your ears is only half solved: FineTune no longer causes the bounce back, but macOS still can. That one is on the list. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune/pull/1).
 
 ### Added
 

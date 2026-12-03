@@ -1,16 +1,23 @@
-# FineTune Fork
+# FineTune Neo: technical notes
 
-A maintained fork of [ronitsingh10/FineTune](https://github.com/ronitsingh10/FineTune) based on v1.9.0,
-maintained by [adschfr](https://github.com/adschfr) since 2026-10-21. It installs as **FineTune Fork** (`com.adschfr.FineTuneFork`) next to upstream FineTune and shares its
-settings in `~/Library/Application Support/FineTune`. Run only one of the two at a time.
+FineTune Neo is a maintained fork of [ronitsingh10/FineTune](https://github.com/ronitsingh10/FineTune) based on v1.9.0,
+maintained by [adschfr](https://github.com/adschfr) since 2026-10-21. Until 2026.11.1 it was called FineTune Fork.
+
+It installs as **FineTune Neo** (`com.adschfr.FineTuneNeo`) next to upstream FineTune and keeps its files in
+`~/Library/Application Support/FineTune Neo`. Run only one of the two at a time, because both would tap the same apps.
+
+On its first launch FineTune Neo copies what FineTune Fork left behind: the settings folder
+`~/Library/Application Support/FineTune`, which the fork shared with upstream, and the values stored under
+`com.adschfr.FineTuneFork`, such as shortcuts. Nothing is moved or deleted. A FineTune Fork that is still open
+is asked to quit, and an installed copy can be moved to the Trash from the same dialog.
 
 ## Build and install
 
 ```bash
-./scripts/install-fork.sh
+./scripts/install-neo.sh
 ```
 
-Builds a Release, installs it to `/Applications/FineTune Fork.app` and launches it. Requires Xcode.
+Builds a Release, installs it to `/Applications/FineTune Neo.app` and launches it. Requires Xcode.
 With an Apple Development certificate in the keychain (a free Personal Team in Xcode is enough) the
 app is signed with it, so macOS keeps its audio capture permission across builds. Without one it is
 signed ad hoc, and the permission has to be granted again after every build. Hardened runtime stays
@@ -22,7 +29,7 @@ replaces itself with an upstream release.
 ```
 
 Runs the unit tests with their own DerivedData in `build/test`. Debug builds use the bundle ID
-`com.adschfr.FineTuneFork.dev`, and the test host starts a minimal app (`AppEntry.swift`) instead of
+`com.adschfr.FineTuneNeo.dev`, and the test host starts a minimal app (`AppEntry.swift`) instead of
 FineTune, so a test run does not create taps, request permissions or touch the installed fork.
 
 ```bash
@@ -30,7 +37,7 @@ FineTune, so a test run does not create taps, request permissions or touch the i
 ```
 
 Saves the log entries of the fork, coreaudiod and Bluetooth audio from the last 60 minutes to
-`~/Library/Logs/FineTune Fork/`. Run it right after a dropout, because macOS keeps these entries for
+`~/Library/Logs/FineTune Neo/`. Run it right after a dropout, because macOS keeps these entries for
 about half a day. The files hold app and device names, so remove those before sharing one.
 
 ## Fixes in this fork

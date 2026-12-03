@@ -1,4 +1,4 @@
-# Contributing to FineTune Fork
+# Contributing to FineTune Neo
 
 Thank you for your interest in contributing to FineTune!
 
@@ -6,8 +6,8 @@ Thank you for your interest in contributing to FineTune!
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/adschfr/FineTune.git
-   cd FineTune
+   git clone https://github.com/adschfr/FineTune-Neo.git
+   cd FineTune-Neo
    ```
 
 2. Open in Xcode:
