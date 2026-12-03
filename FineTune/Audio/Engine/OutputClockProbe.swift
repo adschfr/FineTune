@@ -1,6 +1,7 @@
 // FineTune/Audio/Engine/OutputClockProbe.swift
 import AudioToolbox
 import Foundation
+import Synchronization
 import os
 
 /// What a short IO run on an output device showed.
@@ -45,26 +46,32 @@ nonisolated enum OutputClockProbe {
     }
 
     private static func runBlocking(on deviceID: AudioDeviceID, timeout: TimeInterval) -> OutputClockResult {
-        let cycles = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
-        cycles.initialize(to: 0)
+        // The IO thread sets the flag, this thread reads it. Raw memory instead of an object,
+        // so the callback touches no reference count.
+        let cycles = UnsafeMutablePointer<Atomic<Int32>>.allocate(capacity: 1)
+        cycles.initialize(to: Atomic(0))
+        func release() {
+            cycles.deinitialize(count: 1)
+            cycles.deallocate()
+        }
 
         var procID: AudioDeviceIOProcID?
-        // RT-safe: zeroes the output and sets a flag, nothing else.
+        // RT-safe: zeroes the output and sets a lock-free flag, nothing else.
         var err = AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, nil) { _, _, _, outOutputData, _ in
             let outputs = UnsafeMutableAudioBufferListPointer(outOutputData)
             for buffer in outputs {
                 if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
             }
-            cycles.pointee = 1
+            cycles.pointee.store(1, ordering: .relaxed)
         }
         guard err == noErr, let procID else {
-            cycles.deallocate()
+            release()
             return .unavailable
         }
         defer {
-            // Returns once no callback is running or can start, so the counter can go.
+            // Returns once no callback is running or can start, so the flag can go.
             AudioDeviceDestroyIOProcID(deviceID, procID)
-            cycles.deallocate()
+            release()
         }
 
         err = AudioDeviceStart(deviceID, procID)
@@ -76,11 +83,9 @@ nonisolated enum OutputClockProbe {
 
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            OSMemoryBarrier()
-            if cycles.pointee > 0 { return .running }
+            if cycles.pointee.load(ordering: .relaxed) > 0 { return .running }
             Thread.sleep(forTimeInterval: 0.02)
         }
-        OSMemoryBarrier()
-        return cycles.pointee > 0 ? .running : .silent
+        return cycles.pointee.load(ordering: .relaxed) > 0 ? .running : .silent
     }
 }
