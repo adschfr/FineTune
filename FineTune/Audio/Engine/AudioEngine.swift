@@ -1605,7 +1605,11 @@ final class AudioEngine {
     /// temporarily remove an app from the process list during an output change, and its
     /// tap still needs routing. Compares the actual tap destination, not the routing map.
     private func switchFollowsDefaultTapsToCurrentRoute() async {
-        for pid in playingFirst(Array(taps.keys), tap: { self.taps[$0] }) {
+        // Taps stopped for this move carry no level and would count as idle. Their apps
+        // are silent until they have moved, so they go first.
+        let pids = playingFirst(Array(taps.keys), tap: { self.taps[$0] })
+        let waiting = pids.filter(tapsToResumeAfterRoute.contains)
+        for pid in waiting + pids.filter({ !waiting.contains($0) }) {
             guard followsDefault.contains(pid), let tap = taps[pid],
                   let targetUID = appDeviceRouting[pid],
                   tap.currentDeviceUIDs != [targetUID] else { continue }
@@ -1646,18 +1650,43 @@ final class AudioEngine {
         }
     }
 
-    /// Restarts a tap that `releaseBluetoothOutputs` stopped. An app that had already
-    /// stopped playing keeps its tap suspended, like after the usual delay.
+    /// Restarts a tap that was kept stopped until it had left a Bluetooth output: by
+    /// `releaseBluetoothOutputs`, or by `syncTapsWithProcessState` when its app started
+    /// playing before the move. An app that had already stopped playing keeps its tap
+    /// suspended, like after the usual delay.
     private func resumeAfterRoute(_ pid: pid_t) {
         guard tapsToResumeAfterRoute.remove(pid) != nil, let tap = taps[pid], tap.isSuspended else { return }
         let appIsIdle = tapSilentSince[pid] != nil && !tap.app.processObjectIDs.contains(where: isProcessRunning)
         guard !appIsIdle else { return }
+        guard !sitsOnBluetoothOutputItsAppLeft(tap, pid: pid) else {
+            // The move failed. Starting here would claim the headphones again, so the tap
+            // is built anew on its route; the old one keeps the app muted until then. An
+            // app that is missing from the process list right now would lose its tap in a
+            // recreate, so it waits: `syncTapsWithProcessState` comes back to it.
+            if processMonitor.activeApps.contains(where: { $0.id == pid }) {
+                logger.notice("\(tap.app.name) did not leave its Bluetooth output, rebuilding its tap on the current route")
+                scheduleTapRecreation(for: pid)
+            }
+            return
+        }
         do {
             try tap.resume()
         } catch {
             logger.error("Failed to resume \(tap.app.name) after leaving a Bluetooth output: \(error.localizedDescription, privacy: .public), recreating")
             scheduleTapRecreation(for: pid)
         }
+    }
+
+    /// True for a follows-default tap that still sits on a Bluetooth output its app is no
+    /// longer routed to: the default has left that output and the routing pass has not
+    /// moved the tap yet. The routing is the one thing that says where an app plays, and it
+    /// changes in the same turn in which the engine accepts a new default, so no timer is
+    /// needed to tell this state from a settled one.
+    private func sitsOnBluetoothOutputItsAppLeft(_ tap: any ProcessTapControlling, pid: pid_t) -> Bool {
+        guard followsDefault.contains(pid), tap.currentDeviceUIDs.count == 1,
+              let uid = tap.currentDeviceUID, let routedUID = appDeviceRouting[pid], routedUID != uid,
+              let device = deviceMonitor.device(for: uid) else { return false }
+        return isBluetoothOutput(device.id)
     }
 
     /// Suspends a tap ahead of a device switch when its app already stopped playing but the
@@ -2358,6 +2387,24 @@ final class AudioEngine {
             if current.processObjectIDs.contains(where: isProcessRunning) {
                 tapSilentSince.removeValue(forKey: pid)
                 guard tap.isSuspended else { continue }
+                // When the default leaves AirPods, apps that follow it reopen their own
+                // output on the new default, and that reads as playback here (Chrome with
+                // a muted stream, half a second after the change). The app's tap may still
+                // sit on the AirPods then, waiting for its turn in the routing pass.
+                // Resuming it there starts IO on headphones another device has just taken
+                // over, and macOS takes them back for the Mac. The tap stays stopped, moves
+                // and starts on its route. Found by oenderg in adschfr/FineTune#1.
+                if sitsOnBluetoothOutputItsAppLeft(tap, pid: pid) {
+                    if tapsToResumeAfterRoute.insert(pid).inserted {
+                        logger.notice("\(current.name) plays again before its tap has left the Bluetooth output, starting it after the move")
+                        // A pass of its own, behind those already queued: it also covers a
+                        // tap whose earlier move failed and that no queued pass would touch.
+                        enqueueRoutingPass { [weak self] in
+                            await self?.switchFollowsDefaultTapsToCurrentRoute()
+                        }
+                    }
+                    continue
+                }
                 do {
                     try tap.resume()
                 } catch {

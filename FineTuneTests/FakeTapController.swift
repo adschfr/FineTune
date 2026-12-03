@@ -35,6 +35,8 @@ final class FakeTapController: ProcessTapControlling {
     private(set) var isSuspended = false
     private(set) var suspendCount = 0
     private(set) var resumeCount = 0
+    /// The outputs the tap was on at each resume, i.e. where IO started.
+    private(set) var resumedOn: [[String]] = []
     /// When set, `resume()` throws instead of restarting IO.
     var resumeError: Error?
 
@@ -69,6 +71,7 @@ final class FakeTapController: ProcessTapControlling {
         if let resumeError { throw resumeError }
         isSuspended = false
         resumeCount += 1
+        resumedOn.append(currentDeviceUIDs)
     }
 
     func updateProcesses(for newApp: AudioApp) -> Bool {
@@ -92,11 +95,19 @@ final class FakeTapController: ProcessTapControlling {
     /// moves without starting IO on either device.
     private(set) var suspendedAtSwitch: [Bool] = []
 
+    /// When set, a device switch fails like a Core Audio error and the tap stays where it is.
+    var switchError: Error?
+
+    /// While true, a device switch that has begun waits before it completes.
+    var holdsSwitch = false
+
     func switchDevice(to newDeviceUID: String, preferredTapSourceDeviceUID: String?, sourceDeviceDead: Bool, destinationVolume: Float?, autoEQProfile: AutoEQProfile?) async throws {
         switchTargets.append([newDeviceUID])
         switchDestinationVolumes.append(destinationVolume)
         suspendedAtSwitch.append(isSuspended)
         if let switchDuration { try await Task.sleep(for: switchDuration) }
+        while holdsSwitch { try await Task.sleep(for: .milliseconds(5)) }
+        if let switchError { throw switchError }
         currentDeviceUIDs = [newDeviceUID]
         tapSourceDeviceUID = preferredTapSourceDeviceUID
     }
