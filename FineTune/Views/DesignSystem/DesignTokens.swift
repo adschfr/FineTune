@@ -489,7 +489,7 @@ enum DesignTokens {
         static let support = URL(string: "https://ko-fi.com/adschfr")!
 
         /// The fork's repository on GitHub
-        static let repository = URL(string: "https://github.com/adschfr/FineTune")!
+        static let repository = URL(string: "https://github.com/adschfr/FineTune-Neo")!
 
         /// The original FineTune by Ronit Singh, which this fork is based on
         static let upstream = URL(string: "https://github.com/ronitsingh10/FineTune")!

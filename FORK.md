@@ -73,7 +73,7 @@ about half a day. The files hold app and device names, so remove those before sh
   took that as the Mac using them and moved them back. A suspended tap is now rebuilt on the new device
   and stays stopped, also for a tap-source refresh and a sample-rate change, and a tap whose app has
   already stopped playing is suspended before it follows the default. Problem and cause were found by
-  oenderg in [adschfr/FineTune#1](https://github.com/adschfr/FineTune/pull/1). A tap that is
+  oenderg in [adschfr/FineTune-Neo#1](https://github.com/adschfr/FineTune-Neo/pull/1). A tap that is
   running when the default leaves its Bluetooth output is stopped at once, moved stopped and restarted
   on the new output instead of crossfaded: IO that lingers on AirPods for the length of a fade makes
   Smart Routing take them back and reset the default (measured: 65 ms after the change). That part
@@ -125,7 +125,7 @@ It reached about 7,000 lines of app code plus tests and ran only in tests, never
 Development was paused in November 2026: the remaining work was large, the benefit was limited to rare
 moments, and a tap that holds back other apps' audio can itself cause silence or doubled sound when
 something goes wrong. The code, its tests and the design notes are kept on the branch
-[`park/catch-all`](https://github.com/adschfr/FineTune/tree/park/catch-all).
+[`park/catch-all`](https://github.com/adschfr/FineTune-Neo/tree/park/catch-all).
 
 ## Upstream pull requests merged
 

@@ -2,7 +2,7 @@
 
 FineTune Neo versions follow YEAR.MONTH.N: the year and month of the release, then a running number within that month starting at 0. The current version is in [VERSION](VERSION). Until 2026.11.1 the app was called FineTune Fork. Its first release was 1.9.0-fork.1, based on FineTune 1.9.0 by Ronit Singh.
 
-## 2026.12.0 (unreleased)
+## 2026.12.0 (2026-12-03)
 
 Most of this release comes from things that went wrong in daily use. And the app has a new name.
 
@@ -22,7 +22,7 @@ Same app, clearer name, and an icon of its own, so nobody takes it for the origi
 - **Calls stay under your volume while a TV is connected.** FineTune leaves call apps alone during a call so that echo cancelling keeps working. With a TV or monitor that has no volume of its own, that could let a Teams call play at full level and ignore the volume keys, depending on which speaker Teams had picked. While such an output is connected, calls now go through FineTune like everything else.
 - **The volume keys ask for their permission.** They need Accessibility to work, and until now FineTune only said so in a corner of the settings. On a new install the keys just did nothing. Now macOS asks once at launch.
 - **Recording a shortcut works on the first try again.** On macOS 26 and later the shortcut fields under Settings → Shortcuts often looked selected but took no keys, and all you got was the system beep. The library behind them had fallen behind the system. It's up to date now.
-- **AirPods are no longer grabbed back from your iPhone.** When AirPods hopped over to an iPhone, the Mac took them right back, because FineTune kept touching them a moment longer than it should. Picking another output on the Mac while the AirPods are in your ears is only half solved: FineTune no longer causes the bounce back, but macOS still can. That one is on the list. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune/pull/1).
+- **AirPods are no longer grabbed back from your iPhone.** When AirPods hopped over to an iPhone, the Mac took them right back, because FineTune kept touching them a moment longer than it should. Picking another output on the Mac while the AirPods are in your ears is only half solved: FineTune no longer causes the bounce back, but macOS still can. That one is on the list. Thanks to [oenderg](https://github.com/oenderg), who tracked this down in [#1](https://github.com/adschfr/FineTune-Neo/pull/1).
 
 ### Added
 
@@ -70,7 +70,7 @@ Same app, clearer name, and an icon of its own, so nobody takes it for the origi
 
 ### Known issues
 
-- **Sound on Bluetooth headphones sometimes starts only after a volume key press.** Seen once after AirPods reconnected; the cause is not found yet. If it happens to you, note the time and [open an issue](https://github.com/adschfr/FineTune/issues). FineTune now keeps the events needed to trace it.
+- **Sound on Bluetooth headphones sometimes starts only after a volume key press.** Seen once after AirPods reconnected; the cause is not found yet. If it happens to you, note the time and [open an issue](https://github.com/adschfr/FineTune-Neo/issues). FineTune now keeps the events needed to trace it.
 - **Screen recordings with system audio contain the sound twice**, which makes it sound tinny or hollow. Recorders such as CleanShot X or OBS capture each app's audio before FineTune mutes it at the output, and they also capture FineTune's processed copy, which arrives about 26 ms later. macOS gives an app no way to hide its audio from recorders. While recording, quit FineTune Fork, or ignore the app you record (edit mode, eye icon). On an output without its own volume control, such as a TV over HDMI, an ignored app plays at full volume. Reported upstream as [ronitsingh10/FineTune#118](https://github.com/ronitsingh10/FineTune/issues/118) and [ronitsingh10/FineTune#292](https://github.com/ronitsingh10/FineTune/issues/292).
 
 ## 1.9.0-fork.1 (2026-10-29)

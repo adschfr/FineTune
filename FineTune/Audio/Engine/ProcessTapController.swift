@@ -1374,7 +1374,7 @@ final class ProcessTapController: ProcessTapControlling {
     /// Restarting IO for the switch (as this code did before) ran the old device for the
     /// length of the switch. On AirPods that had just moved to an iPhone, macOS read that
     /// as the Mac using them and took them back. Reported with coreaudiod logs by oenderg
-    /// in adschfr/FineTune#1.
+    /// in adschfr/FineTune-Neo#1.
     /// - Parameter destinationVolume: tap gain on the new device, the level `resume()`
     ///   starts the first IO cycle with.
     private func rebuildSuspended(on deviceUIDs: [String], destinationVolume: Float? = nil, autoEQProfile: AutoEQProfile? = nil) throws {

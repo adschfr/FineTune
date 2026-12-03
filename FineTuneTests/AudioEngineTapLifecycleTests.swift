@@ -392,7 +392,7 @@ struct AudioEngineTapLifecycleTests {
         #expect(tap.resumeCount == 1)
     }
 
-    // MARK: Device switches of idle taps (adschfr/FineTune#1)
+    // MARK: Device switches of idle taps (adschfr/FineTune-Neo#1)
 
     /// macOS moves the default output from the TV to the speakers, the way it does when
     /// AirPods leave for an iPhone.
@@ -493,7 +493,7 @@ struct AudioEngineTapLifecycleTests {
         #expect(tap.suspendCount == 0)
     }
 
-    // MARK: Leaving a Bluetooth output (adschfr/FineTune#1)
+    // MARK: Leaving a Bluetooth output (adschfr/FineTune-Neo#1)
 
     @Test("A playing tap that leaves a Bluetooth output is stopped at once, moved stopped and restarted")
     func playingTapLeavingBluetoothIsStoppedFirst() async throws {
@@ -549,7 +549,7 @@ struct AudioEngineTapLifecycleTests {
         #expect(tap.resumeCount == 0)
     }
 
-    // MARK: Playback that starts while the default leaves a Bluetooth output (adschfr/FineTune#1)
+    // MARK: Playback that starts while the default leaves a Bluetooth output (adschfr/FineTune-Neo#1)
 
     // When the default leaves AirPods, apps that follow it reopen their own output on the
     // new default, and the engine reads that as playback. oenderg saw Chrome do it half a

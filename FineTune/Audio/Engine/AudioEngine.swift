@@ -1639,7 +1639,7 @@ final class AudioEngine {
     /// back for the Mac 65 ms after the change and set the default output to them again:
     /// choosing another output while sound played sprang back. The moves run one after
     /// another, so every tap is stopped here, not when the pass reaches it. Idea and the
-    /// log evidence for it: oenderg in adschfr/FineTune#1.
+    /// log evidence for it: oenderg in adschfr/FineTune-Neo#1.
     private func releaseBluetoothOutputs(leavingFor targetUID: String) {
         for pid in followsDefault {
             guard let tap = taps[pid], !tap.isSuspended, tap.currentDeviceUIDs.count == 1,
@@ -1693,7 +1693,7 @@ final class AudioEngine {
     /// `tapSuspendDelay` has not run out yet. A suspended tap moves without IO on either
     /// device. A running one keeps the device it leaves busy for the length of the switch,
     /// and when that device is a pair of AirPods another device has just taken over, macOS
-    /// takes them back for the Mac (adschfr/FineTune#1).
+    /// takes them back for the Mac (adschfr/FineTune-Neo#1).
     ///
     /// Three conditions, so a playing app is never cut off: the engine saw the app idle
     /// before this pass (`tapSilentSince`), none of its processes runs IO now, and the tap
@@ -2393,7 +2393,7 @@ final class AudioEngine {
                 // sit on the AirPods then, waiting for its turn in the routing pass.
                 // Resuming it there starts IO on headphones another device has just taken
                 // over, and macOS takes them back for the Mac. The tap stays stopped, moves
-                // and starts on its route. Found by oenderg in adschfr/FineTune#1.
+                // and starts on its route. Found by oenderg in adschfr/FineTune-Neo#1.
                 if sitsOnBluetoothOutputItsAppLeft(tap, pid: pid) {
                     if tapsToResumeAfterRoute.insert(pid).inserted {
                         logger.notice("\(current.name) plays again before its tap has left the Bluetooth output, starting it after the move")
