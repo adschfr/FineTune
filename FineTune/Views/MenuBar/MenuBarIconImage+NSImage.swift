@@ -8,11 +8,32 @@ import AppKit
 @MainActor
 extension MenuBarIconImage {
     /// The status item is variable-length: icons of differing sizes resize it and shift every neighboring menu bar item.
-    static let canvasSize = NSSize(width: 24, height: 18)
+    /// 24 x 18 on macOS 27. It grows with the Speaker style's glyphs where a system draws them larger.
+    static let canvasSize = NSSize(
+        width: speakerSlotWidth,
+        height: fitted(minimum: 18, natural: (speakerGlyphSizes + microphoneGlyphSizes).map(\.height))
+    )
 
     /// Size and weight of the system's own menu bar symbols (Wi-Fi, Focus, Control Center),
     /// measured against them on macOS 27. The default configuration is a size smaller and lighter.
     static let symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+
+    /// A slot or canvas dimension: the size laid out for macOS 27, or the largest glyph that
+    /// has to fit if that is larger. The glyphs are drawn unscaled, so a slot smaller than
+    /// its glyph would cut it off. macOS 26 draws at least one of them larger than macOS 27.
+    nonisolated static func fitted(minimum: CGFloat, natural: [CGFloat]) -> CGFloat {
+        max(minimum, (natural.max() ?? 0).rounded(.up))
+    }
+
+    private static func naturalSizes(of symbols: [String]) -> [NSSize] {
+        symbols.compactMap {
+            NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
+                .withSymbolConfiguration(symbolConfiguration)?.size
+        }
+    }
+
+    private static let speakerGlyphSizes = naturalSizes(of: ["speaker.wave.3.fill", "speaker.slash.fill"])
+    private static let microphoneGlyphSizes = naturalSizes(of: ["mic.and.signal.meter.fill", "mic.slash.fill"])
 
     /// Vertical origin that puts a symbol where the menu bar puts its own: the alignment rect
     /// (the cap-height box) is centred, the glyph may reach above and below it.
@@ -63,11 +84,12 @@ extension MenuBarIconImage {
 /// are blended to show the level without steps.
 @MainActor
 extension MenuBarIconImage {
-    /// Width of `speaker.wave.3.fill`, the widest speaker glyph. The speaker body sits at the
-    /// left of that glyph, so narrower speaker glyphs are left-aligned and the body never moves.
-    static let speakerSlotWidth: CGFloat = 24
-    /// Width of `mic.and.signal.meter.fill`. The microphone sits at its right.
-    static let microphoneSlotWidth: CGFloat = 19
+    /// Width of `speaker.wave.3.fill`, the widest speaker glyph: 24 on macOS 27. The speaker
+    /// body sits at the left of that glyph, so narrower speaker glyphs are left-aligned and
+    /// the body never moves.
+    static let speakerSlotWidth = fitted(minimum: 24, natural: speakerGlyphSizes.map(\.width))
+    /// Width of `mic.and.signal.meter.fill`: 19 on macOS 27. The microphone sits at its right.
+    static let microphoneSlotWidth = fitted(minimum: 19, natural: microphoneGlyphSizes.map(\.width))
     static let slotGap: CGFloat = 4
 
     static func levelsCanvasSize(output: Bool, input: Bool) -> NSSize {

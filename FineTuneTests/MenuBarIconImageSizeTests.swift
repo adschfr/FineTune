@@ -78,6 +78,16 @@ struct MenuBarIconImageSizeTests {
         }
     }
 
+    @Test("a slot keeps its laid-out size and grows only for a glyph that is larger")
+    func slotsGrowWithTheirGlyphs() {
+        #expect(MenuBarIconImage.fitted(minimum: 24, natural: [24, 15]) == 24)
+        #expect(MenuBarIconImage.fitted(minimum: 24, natural: [20]) == 24)
+        #expect(MenuBarIconImage.fitted(minimum: 24, natural: [25, 15]) == 25)
+        #expect(MenuBarIconImage.fitted(minimum: 18, natural: [18.5]) == 19)
+        // A symbol the system does not have leaves the laid-out size.
+        #expect(MenuBarIconImage.fitted(minimum: 19, natural: []) == 19)
+    }
+
     @Test("symbols sit on the menu bar's baseline: the alignment rect is centred, not the image")
     func baselineOrigin() throws {
         let image = try #require(NSImage(systemSymbolName: "speaker.wave.3.fill", accessibilityDescription: nil)?
