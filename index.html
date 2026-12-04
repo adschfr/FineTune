@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FineTune Neo: per-app volume and HDMI volume control for macOS</title>
+<meta name="description" content="Free, open-source menu bar app for macOS. Gives every app its own volume and adds a volume control to TVs and monitors on HDMI, where macOS greys out the slider.">
+<link rel="canonical" href="https://adschfr.github.io/FineTune-Neo/">
+<link rel="icon" type="image/png" href="icon.png">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FineTune Neo: per-app volume and HDMI volume control for macOS">
+<meta property="og:description" content="Free, open-source menu bar app for macOS. Gives every app its own volume and adds a volume control to TVs and monitors on HDMI.">
+<meta property="og:url" content="https://adschfr.github.io/FineTune-Neo/">
+<meta property="og:image" content="https://adschfr.github.io/FineTune-Neo/icon.png">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "FineTune Neo",
+  "description": "Menu bar app for macOS that gives every app its own volume and adds a volume control to TVs and monitors on HDMI.",
+  "url": "https://adschfr.github.io/FineTune-Neo/",
+  "image": "https://adschfr.github.io/FineTune-Neo/icon.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS 15.4 or later",
+  "downloadUrl": "https://github.com/adschfr/FineTune-Neo/releases/latest/download/FineTune-Neo.dmg",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isBasedOn": "https://github.com/ronitsingh10/FineTune",
+  "author": { "@type": "Person", "name": "adschfr", "url": "https://github.com/adschfr" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px;
+  --text-sm: 0.875rem; --text-md: 1.0625rem; --text-lg: 1.25rem;
+  --text-display: clamp(2.75rem, 5vw + 1rem, 4.75rem);
+  --text-section: clamp(1.625rem, 1.5vw + 1.1rem, 2.375rem);
+  --text-lead: clamp(1.25rem, 0.6vw + 1.05rem, 1.5rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms;
+  --container: 1120px; --gutter: 40px; --gap-columns: 48px; --section-gap: 112px;
+  --radius-control: 12px; --radius-card: 16px; --rule-hair: 1px;
+  --tracking-display: -0.025em;
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-paper: oklch(0.975 0.006 95);
+  --color-paper-2: oklch(0.945 0.008 95);
+  --color-ink: oklch(0.22 0.012 270);
+  --color-ink-2: oklch(0.36 0.012 270);
+  --color-muted: oklch(0.46 0.012 270);
+  --color-rule: oklch(0.86 0.008 95);
+  --color-accent: oklch(0.8 0.145 75);
+  --color-accent-hover: oklch(0.84 0.14 78);
+  --color-accent-ink: oklch(0.22 0.012 270);
+  --color-focus: oklch(0.22 0.012 270);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: oklch(0.19 0.008 270);
+    --color-paper-2: oklch(0.235 0.008 270);
+    --color-ink: oklch(0.95 0.008 95);
+    --color-ink-2: oklch(0.86 0.008 95);
+    --color-muted: oklch(0.72 0.008 95);
+    --color-rule: oklch(0.33 0.008 270);
+    --color-focus: oklch(0.95 0.008 95);
+  }
+}
+@media (max-width: 56rem) { :root { --gutter: 24px; --section-gap: 80px; --gap-columns: 32px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --section-gap: 64px; } }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-muted) var(--color-paper); }
+::selection { background: color-mix(in oklab, var(--color-accent) 35%, transparent); color: var(--color-ink); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+h1, h2 { margin: 0; font-family: var(--font-display); font-weight: 700; letter-spacing: var(--tracking-display); line-height: 1.08; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-size: var(--text-display); }
+h2 { font-size: var(--text-section); }
+p { margin: 0; text-wrap: pretty; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+img { max-width: 100%; height: auto; display: block; }
+picture { display: block; }
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+
+.bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding-block: var(--space-lg); }
+.brand { display: flex; align-items: center; gap: var(--space-sm); font-weight: 600; text-decoration: none; }
+.brand img { width: 32px; height: 32px; }
+.bar nav a { font-size: var(--text-sm); color: var(--color-ink-2); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gap-columns); align-items: center; padding-block: var(--space-2xl) var(--section-gap); }
+.lead { margin-top: var(--space-lg); font-size: var(--text-lead); line-height: 1.35; color: var(--color-ink-2); max-width: 30ch; }
+.actions { margin-top: var(--space-xl); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); }
+.button { display: inline-block; padding: var(--space-md) var(--space-lg); border-radius: var(--radius-control); background: var(--color-accent); color: var(--color-accent-ink); font-weight: 600; text-decoration: none; transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.button:hover { background: var(--color-accent-hover); }
+.button:active { transform: scale(0.98); }
+.note { margin-top: var(--space-lg); font-size: var(--text-sm); color: var(--color-muted); max-width: 44ch; }
+.shot { border-radius: var(--radius-card); }
+.hero .shot { width: 384px; margin-inline: auto; }
+
+.row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap-columns); padding-block: var(--space-2xl); border-top: var(--rule-hair) solid var(--color-rule); }
+.row > div > * + * { margin-top: var(--space-lg); }
+.row p, .row li { color: var(--color-ink-2); max-width: 62ch; }
+.points li, .steps li { padding-block: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+.points li:first-child, .steps li:first-child { border-top: 0; padding-top: 0; }
+.steps { counter-reset: step; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 2ch minmax(0, 1fr); gap: var(--space-md); }
+.steps li::before { content: counter(step); font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.wide { width: 528px; }
+.strip { width: 620px; }
+
+footer { margin-top: var(--space-2xl); font-size: var(--text-sm); color: var(--color-muted); }
+.foot { padding-block: var(--space-xl) var(--space-2xl); border-top: var(--rule-hair) solid var(--color-rule); }
+footer ul { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin-bottom: var(--space-md); }
+footer a { color: var(--color-ink-2); }
+
+@media (max-width: 56rem) {
+  .hero, .row { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding-top: var(--space-xl); }
+  .hero .shot { margin-inline: 0; }
+  .row { gap: var(--space-lg); padding-block: var(--space-xl); }
+}
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } .button:active { transform: none; } }
+</style>
+</head>
+<body>
+<header class="container bar">
+  <a class="brand" href="./"><img src="icon.png" width="32" height="32" alt="">FineTune Neo</a>
+  <nav><a href="https://github.com/adschfr/FineTune-Neo">Source on GitHub</a></nav>
+</header>
+
+<main class="container">
+  <section class="hero">
+    <div>
+      <h1>FineTune Neo</h1>
+      <p class="lead">Per-app volume for macOS, and a volume control for TVs and monitors on HDMI.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/adschfr/FineTune-Neo/releases/latest/download/FineTune-Neo.dmg">Download for macOS</a>
+      </div>
+      <p class="note">macOS 15.4 or later, Apple silicon and Intel. Free and open source (GPL v3).</p>
+    </div>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="switcher-dark.png">
+      <img class="shot" src="switcher-light.png" width="768" height="684" alt="The output switcher of FineTune Neo with a TV selected as output, next to the MacBook speakers and AirPods Pro">
+    </picture>
+  </section>
+
+  <section class="row">
+    <h2>Volume for a TV or monitor on HDMI</h2>
+    <div>
+      <p>For many TVs and monitors connected over HDMI, macOS offers no volume control. The slider is greyed out and the volume keys do nothing.</p>
+      <p>FineTune Neo gives these outputs a volume of their own. The volume keys can control it once you switch that on in Settings.</p>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="menubar-levels-dark.png">
+        <img class="strip" src="menubar-levels-light.png" width="1488" height="174" alt="The menu bar icon of FineTune Neo at different volume levels, from muted to 100 %">
+      </picture>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>A volume for every app</h2>
+    <ul class="points">
+      <li>Each app has its own slider and mute button. Quiet apps can be boosted up to 4x.</li>
+      <li>An app can play on one output, on several at once, or follow the system output.</li>
+      <li>A 10-band EQ per app, and AutoEQ correction profiles for headphones.</li>
+      <li>Keyboard shortcuts for app volume, mute and switching outputs.</li>
+    </ul>
+  </section>
+
+  <section class="row">
+    <h2>What Neo changes</h2>
+    <div>
+      <p>FineTune Neo is a fork of <a href="https://github.com/ronitsingh10/FineTune">FineTune</a> by Ronit Singh, based on version 1.9.0, and keeps its features. Most changes are fixes for TVs and monitors:</p>
+      <ul class="points">
+        <li>Audio that starts before Neo processes it is held back instead of playing unprocessed.</li>
+        <li>When a TV drops off HDMI for a moment, apps and system sounds go back to it afterwards.</li>
+        <li>A display keeps its volume after it powers back on.</li>
+        <li>If a TV accepts sound and plays none, Neo moves to the next output and returns once the TV works again.</li>
+      </ul>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="stalled-notice-dark.png">
+        <img class="wide" src="stalled-notice-light.png" width="1056" height="252" alt="Notice in FineTune Neo: Living Room TV is not playing sound">
+      </picture>
+      <p>The full list is in <a href="https://github.com/adschfr/FineTune-Neo/blob/main/FORK.md">FORK.md</a>, the changes per release in the <a href="https://github.com/adschfr/FineTune-Neo/blob/main/CHANGELOG.md">changelog</a>.</p>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>Install</h2>
+    <ol class="steps">
+      <li><span>Download <a href="https://github.com/adschfr/FineTune-Neo/releases/latest/download/FineTune-Neo.dmg">FineTune-Neo.dmg</a>, open it and drag FineTune Neo to Applications.</span></li>
+      <li><span>The app is not notarized by Apple, so macOS blocks the first launch. Open it once, then go to System Settings → Privacy &amp; Security and click Open Anyway.</span></li>
+      <li><span>Grant Screen &amp; System Audio Recording when asked.</span></li>
+    </ol>
+  </section>
+</main>
+
+<footer class="container">
+  <div class="foot">
+  <ul>
+    <li><a href="https://github.com/adschfr/FineTune-Neo">Source on GitHub</a></li>
+    <li><a href="https://github.com/adschfr/FineTune-Neo/blob/main/CHANGELOG.md">Changelog</a></li>
+    <li><a href="https://github.com/adschfr/FineTune-Neo/issues">Report a problem</a></li>
+    <li><a href="https://ko-fi.com/adschfr">Ko-fi</a></li>
+  </ul>
+  <p>FineTune © 2026 Ronit Singh. Changes in FineTune Neo © 2026 adschfr. GPL v3.</p>
+  </div>
+</footer>
+</body>
+</html>
