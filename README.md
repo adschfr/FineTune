@@ -5,7 +5,7 @@
 <h1 align="center">FineTune Neo</h1>
 
 <p align="center">
-  A volume slider for every app, right in your Mac's menu bar.<br>
+  Per-app volume for macOS, in the menu bar. Adds a volume control for TVs and monitors on HDMI.<br>
   Built on <a href="https://github.com/ronitsingh10/FineTune">FineTune</a> by Ronit Singh.
 </p>
 
@@ -25,10 +25,15 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot-main.png" alt="The FineTune pop-up with a volume slider for each output and each app, and a picker that sends one app to several outputs" width="700">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/switcher-dark.png">
+    <img src="assets/switcher-light.png" alt="The output switcher with three outputs and three microphones" width="384">
+  </picture>
 </p>
 
-FineTune Neo sits in your menu bar and gives every app its own volume. Turn the call up and the music down, send one app to your headphones and another to the speakers, and shape the sound with an EQ. It's free and open source.
+FineTune Neo is a menu bar app for macOS that gives every app its own volume. Turn the call up and the music down, send one app to your headphones and another to the speakers, and shape the sound with an EQ. It's free and open source.
+
+It also adds a volume control to outputs that have none. With a TV or monitor on HDMI, macOS greys out the volume slider and the volume keys do nothing. Neo gives these outputs a volume, and the volume keys can control it.
 
 Neo is a fork of [FineTune](https://github.com/ronitsingh10/FineTune) by Ronit Singh. I started it because my TV has no volume control of its own, and with the original a video sometimes started at full volume. Most changes since then are fixes for setups like that.
 
@@ -42,13 +47,6 @@ Neo is a fork of [FineTune](https://github.com/ronitsingh10/FineTune) by Ronit S
 - **Volume for outputs that have none.** A TV or monitor over HDMI gets a real volume, and the volume keys work on it.
 - **Devices come and go.** You decide which output wins when several are connected. Apps return to a device when it's back, with their volume, routing and EQ.
 - **Shortcuts for the things you do all day.** App volume, mute, the pop-up, and a switcher for outputs that works like ⌘Tab.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/switcher-dark.png">
-    <img src="assets/switcher-light.png" alt="The output switcher with three outputs and three microphones" width="384">
-  </picture>
-</p>
 
 <details>
 <summary><strong>The full feature list</strong></summary>
