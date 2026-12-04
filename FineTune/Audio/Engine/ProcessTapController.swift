@@ -1143,6 +1143,9 @@ final class ProcessTapController: ProcessTapControlling {
             OSMemoryBarrier()
         }
         promoteSecondaryToPrimary()
+        // The device this tap left may have announced a format change; its outcome no
+        // longer reaches the tap.
+        cancelOutputFormatChangePreparation()
 
         crossfadeState.complete()
         crossfadeCompleted = true
@@ -1381,6 +1384,9 @@ final class ProcessTapController: ProcessTapControlling {
         guard primaryResources.tapDescription != nil else {
             throw CrossfadeError.noTapDescription
         }
+        // A format change silences the tap before this rebuild, and nothing clears that for
+        // a stopped tap afterwards: `resume()` would start it silent.
+        defer { cancelOutputFormatChangePreparation() }
         try performDeviceSwitch(to: deviceUIDs, startIO: false)
         if let destinationVolume {
             _volume = destinationVolume
